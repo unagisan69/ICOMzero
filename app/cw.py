@@ -39,6 +39,15 @@ LETTERS = {value: key for key, value in MORSE.items()}
 HISTORY_CHARS = 16384
 
 
+def small_quantile(values, fraction):
+    """NumPy's linear quantile for tiny detector windows, without its setup cost."""
+    rank = (len(values) - 1) * fraction
+    low, high = int(rank), math.ceil(rank)
+    selected = np.partition(values, (low, high))
+    a, b = float(selected[low]), float(selected[high])
+    return a + (b - a) * (rank - low)
+
+
 class Timing:
     """Learn one/three-unit marks and one/three/seven-unit gaps."""
 
@@ -324,8 +333,8 @@ class Core:
             (power[max(1, center - 8) : center - 2], power[center + 3 : center + 9])
         )
         noise = max(
-            float(np.percentile(neighbors, 60)),
-            float(np.median(power[max(1, center - 3) : center + 4])),
+            small_quantile(neighbors, 0.6),
+            small_quantile(power[max(1, center - 3) : center + 4], 0.5),
             1e-10,
         )
         return carrier, noise

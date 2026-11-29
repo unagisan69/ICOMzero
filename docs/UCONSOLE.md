@@ -89,6 +89,20 @@ icomzero --audio-device pulse
 
 `ICOMZERO_AUDIO_DEVICE` is also supported. If you explicitly set `PULSE_SINK`, the desktop build respects it. The default `pulse` device needs `libasound2-plugins`, included in the package dependencies.
 
+## Radio, CW and band navigation
+
+The Radio plot reuses its display objects rather than rebuilding them every frame. CW decode opens a resizable pane with larger text and a scrollbar; drag the divider to allocate space. **Expand CW** fills the working area with the decode history, **Split view** restores the plot, and **Close CW** or **W** disables decoding and hides the pane. The history remains bounded and updates incrementally.
+
+Green **start** markers and red **end** markers show amateur-band boundaries when visible. The center label shows the containing band and its Region 2 range even when its edges are outside the current zoom. These are receive-navigation guides from the [IARU Region 2 band plan](https://www.iaru-r2.org/en/reference/band-plans/); national allocations and operating privileges can differ.
+
+HF Radio band choices use rounded receive presets, including **40m → 7.100 MHz** and **20m → 14.200 MHz**. The 40m value follows the requested navigation target rather than the exact mathematical midpoint of 7.000–7.300 MHz. Explicit CW mode retains CW-specific presets. Merely enabling the decoder does not select a different band preset.
+
+![Resizable Radio and CW view](images/uconsole-radio.png)
+
+![Expanded CW view](images/uconsole-cw.png)
+
+*CW text in these screenshots is synthetic demonstration data.*
+
 ## Waterfall and desktop alerts
 
 Click the spectrum or waterfall to tune to that absolute frequency. Retuning shifts existing waterfall rows to keep their frequency alignment; brief scope gaps retain the visible history. Changing zoom or window dimensions starts a new scaled history. Clicks during transmission/tuning or in frequency labels are ignored.

@@ -22,6 +22,7 @@ from ft8log import (
 )
 from ft8qso import contact_draft, finalize_contact
 from models import DEFAULT_PROFILE, RADIO_CHOICES, presets
+from bandplan import visible_edges, band_at
 from profiles import FIELDS, STEPS, ProfileStore
 from update_session import UpdateSession
 
@@ -440,6 +441,10 @@ class DesktopApp:
             canvas.hover = hover
         hover = getattr(canvas, "hover", False)
         selected = self.current() == key
+        render_key = (selected, hover, self.focus_path(), self.ft8_alert)
+        if getattr(canvas, "render_key", None) == render_key:
+            return
+        canvas.render_key = render_key
         canvas.delete("all")
         fill = "#17362e" if selected else ("#1c2c36" if hover else "#111e27")
         edge = (
@@ -598,15 +603,29 @@ class DesktopApp:
         self.button(bar, "Tune antenna", lambda: self.radio_command("tuner")).pack(
             side="left", padx=6
         )
+        audio = ttk.Frame(frame)
+        audio.pack(side="bottom", fill="x", pady=(6, 0))
+        self.radio_panes = ttk.Panedwindow(frame, orient="vertical")
+        self.radio_panes.pack(fill="both", expand=True)
+        self.scope_frame = ttk.Frame(self.radio_panes, height=200)
+        self.scope_frame.pack_propagate(False)
+        self.radio_panes.add(self.scope_frame, weight=3)
+        self.cw_frame = ttk.Frame(self.radio_panes, height=160)
+        self.cw_frame.pack_propagate(False)
+        self.cw_expanded = False
         self.radio_canvas = tk.Canvas(
-            frame, bg="#080f20", highlightthickness=0, takefocus=True, height=320
+            self.scope_frame,
+            bg="#080f20",
+            highlightthickness=0,
+            takefocus=True,
+            height=320,
         )
         self.radio_canvas.pack(fill="both", expand=True)
         self.radio_canvas.bind("<Button-1>", self.click_spectrum)
         self.radio_canvas.bind(
             "<Configure>", lambda _: setattr(self.spectrum, "key", None)
         )
-        cwbar = ttk.Frame(frame)
+        cwbar = ttk.Frame(self.cw_frame)
         cwbar.pack(fill="x", pady=(7, 0))
         self.cw_label = self.label(cwbar, "CW decoder off", style="Muted.TLabel")
         self.cw_label.pack(side="left")
@@ -620,10 +639,15 @@ class DesktopApp:
         )
         tone.pack(side="left", padx=12)
         tone.bind("<<ComboboxSelected>>", lambda _: self.cw_changed())
+        self.cw_expand_button = self.button(cwbar, "Expand CW", self.expand_cw)
+        self.cw_expand_button.pack(side="right")
+        self.button(cwbar, "Close CW", self.disable_cw).pack(side="right", padx=6)
+        text_frame = ttk.Frame(self.cw_frame)
+        text_frame.pack(fill="both", expand=True, pady=(4, 5))
         self.cw_text = tk.Text(
-            frame,
-            height=3,
-            font=("DejaVu Sans Mono", 11),
+            text_frame,
+            height=7,
+            font=("DejaVu Sans Mono", 13),
             bg=PANEL,
             fg=TEXT,
             relief="flat",
@@ -631,9 +655,12 @@ class DesktopApp:
             state="disabled",
             takefocus=True,
         )
-        self.cw_text.pack(fill="x", pady=(4, 5))
-        audio = ttk.Frame(frame)
-        audio.pack(fill="x")
+        scroll = ttk.Scrollbar(
+            text_frame, orient="vertical", command=self.cw_text.yview
+        )
+        self.cw_text.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        self.cw_text.pack(side="left", fill="both", expand=True)
         self.volume = tk.DoubleVar(value=self.store.config().get("volume", 60))
         self.muted = tk.BooleanVar(value=self.store.config().get("muted", False))
         ttk.Checkbutton(
@@ -686,7 +713,8 @@ class DesktopApp:
         if self.sessions.mode != "radio" or not rx:
             raise ValueError("Connect Radio first")
         bands = presets(
-            rx.radio_state.get("profile", DEFAULT_PROFILE), cw=self.cw_on.get()
+            rx.radio_state.get("profile", DEFAULT_PROFILE),
+            cw=rx.radio_state.get("mode") in (3, 7),
         )
         hz = next(hz for name, hz in bands if name == self.radio_band.get())
         self.sessions.set_band(hz)
@@ -704,7 +732,46 @@ class DesktopApp:
         self.zoom_label.configure(text=f"{self.zoom}×")
         self.spectrum.key = None
 
+    def disable_cw(self):
+        self.cw_on.set(False)
+        self.cw_changed()
+
+    def expand_cw(self):
+        self.cw_expanded = not self.cw_expanded
+        panes = self.radio_panes.panes()
+        if self.cw_expanded:
+            if str(self.scope_frame) in panes:
+                self.radio_panes.forget(self.scope_frame)
+        elif str(self.scope_frame) not in panes:
+            self.radio_panes.insert(0, self.scope_frame, weight=3)
+            self.root.after(100, self.layout_cw_split)
+        self.cw_expand_button.configure(
+            text="Split view" if self.cw_expanded else "Expand CW"
+        )
+        self.spectrum.key = None
+
+    def layout_cw_split(self):
+        if (
+            not self.closing
+            and not self.cw_expanded
+            and len(self.radio_panes.panes()) == 2
+        ):
+            self.radio_panes.sashpos(0, max(150, self.radio_panes.winfo_height() // 2))
+
     def cw_changed(self):
+        panes = self.radio_panes.panes()
+        if self.cw_on.get() and str(self.cw_frame) not in panes:
+            self.radio_panes.add(self.cw_frame, weight=2)
+            self.root.after(100, self.layout_cw_split)
+        elif not self.cw_on.get():
+            if str(self.cw_frame) in panes:
+                self.radio_panes.forget(self.cw_frame)
+            if str(self.scope_frame) not in self.radio_panes.panes():
+                self.radio_panes.insert(0, self.scope_frame, weight=3)
+            self.cw_expanded = False
+            self.cw_expand_button.configure(text="Expand CW")
+            if self.current() == "radio":
+                self.radio_canvas.focus_set()
         self.sessions.cw_enabled = self.cw_on.get()
         self.sessions.cw_tone = (
             None if self.cw_tone.get() == "Auto" else int(self.cw_tone.get())
@@ -1485,60 +1552,87 @@ class DesktopApp:
         height = max(30, canvas.winfo_height() - 125)
         scope = rx.scope if rx.scope and time.monotonic() - rx.scope[0] < 2 else None
         if scope is None:
-            if getattr(self, "scope_waiting", False):
-                return
-            self.scope_waiting = True
-            if self.spectrum.image is not None:
-                return
+            return
+        hz = rx.displayed_frequency()
+        updated = self.spectrum.update(scope, hz, width, height, self.zoom)
+        # Keep data history running behind other tabs, without painting hidden widgets.
+        if self.current() != "radio" or self.cw_expanded:
+            self.plot_geometry = None
+            return
+        geometry = (width, height)
+        rebuilt = getattr(self, "plot_geometry", None) != geometry
+        if rebuilt:
             canvas.delete("all")
-            canvas.create_text(
-                30,
-                35,
-                text=rx.status,
-                anchor="nw",
-                fill=MUTED,
-                font=("DejaVu Sans", 11),
+            self.plot_geometry, self.plot_axis = geometry, None
+            for frac in (0, 0.25, 0.5, 0.75, 1):
+                x = 16 + frac * (width - 1)
+                canvas.create_line(x, 8, x, 94, fill="#29414e")
+            for y in (24, 48, 72, 94):
+                canvas.create_line(16, y, 16 + width, y, fill="#20323e")
+            self.scope_photo = self.ImageTk.PhotoImage(
+                self.spectrum.image, master=self.root
             )
-            return
-        self.scope_waiting = False
-        if not self.spectrum.update(
-            scope, rx.displayed_frequency(), width, height, self.zoom
-        ):
-            return
-        canvas.delete("all")
-        for frac in (0, 0.25, 0.5, 0.75, 1):
-            x = 16 + frac * (width - 1)
-            canvas.create_line(x, 8, x, 94, fill="#29414e")
-        for y in (24, 48, 72, 94):
-            canvas.create_line(16, y, 16 + width, y, fill="#20323e")
-        levels = self.spectrum.levels
-        coords = [
-            value
-            for x, level in enumerate(levels)
-            for value in (16 + x, 94 - min(float(level), 160) * 0.52)
-        ]
-        canvas.create_line(*coords, fill=GREEN, width=1.3)
-        self.scope_photo = self.ImageTk.PhotoImage(
-            self.spectrum.image, master=self.root
-        )
-        canvas.create_image(16, 100, image=self.scope_photo, anchor="nw")
+            self.plot_image = canvas.create_image(
+                16, 100, image=self.scope_photo, anchor="nw"
+            )
+            self.plot_curve = canvas.create_line(0, 0, 1, 1, fill=GREEN, width=1.3)
+            self.plot_marker = canvas.create_line(0, 0, 0, 0, fill="#edbf79", width=1)
+        elif updated:
+            self.scope_photo.paste(self.spectrum.image)
+        if rebuilt or updated:
+            levels = self.spectrum.levels
+            # Received scope bins do not contain one independent sample per screen pixel.
+            indices = np.linspace(0, width - 1, min(width, 512)).astype(int)
+            coords = [
+                v
+                for x in indices
+                for v in (16 + int(x), 94 - min(float(levels[x]), 160) * 0.52)
+            ]
+            canvas.coords(self.plot_curve, *coords)
         start, end = self.spectrum.edges
-        for frac, anchor in ((0, "w"), (0.5, "center"), (1, "e")):
-            canvas.create_text(
-                16 + frac * (width - 1),
-                108 + height,
-                text=f"{(start+frac*(end-start))/1e6:.4f} MHz",
-                anchor=anchor,
-                fill=MUTED,
-                font=("DejaVu Sans", 10),
-            )
-        freq = rx.displayed_frequency()
-        if freq and start <= freq <= end:
-            x = 16 + (freq - start) * (width - 1) / (end - start)
-            canvas.create_line(x, 8, x, 100 + height, fill="#edbf79", width=1)
+        current_band = band_at(hz)
+        axis = (start, end, current_band)
+        if self.plot_axis != axis:
+            self.plot_axis = axis
+            canvas.delete("axis")
+            for frac, anchor in ((0, "w"), (0.5, "center"), (1, "e")):
+                text = f"{(start+frac*(end-start))/1e6:.4f} MHz"
+                if frac == 0.5 and current_band:
+                    name, low, high = current_band
+                    text = f"{name} · {low/1e6:g}–{high/1e6:g} MHz · Region 2"
+                canvas.create_text(
+                    16 + frac * (width - 1),
+                    108 + height,
+                    text=text,
+                    anchor=anchor,
+                    fill=MUTED,
+                    font=("DejaVu Sans", 10),
+                    tags="axis",
+                )
+            for name, edge, kind in visible_edges(start, end):
+                x = 16 + (edge - start) * (width - 1) / (end - start)
+                color = "#62d6ab" if kind == "start" else "#ef8a86"
+                canvas.create_line(
+                    x, 8, x, 100 + height, fill=color, width=2, dash=(4, 3), tags="axis"
+                )
+                canvas.create_text(
+                    x + (4 if kind == "start" else -4),
+                    10,
+                    text=f"{name} {kind}",
+                    anchor="nw" if kind == "start" else "ne",
+                    fill=color,
+                    font=("DejaVu Sans", 10, "bold"),
+                    tags="axis",
+                )
+        if hz and start <= hz <= end:
+            x = 16 + (hz - start) * (width - 1) / (end - start)
+            canvas.coords(self.plot_marker, x, 8, x, 100 + height)
+            canvas.itemconfigure(self.plot_marker, state="normal")
+        else:
+            canvas.itemconfigure(self.plot_marker, state="hidden")
 
     def refresh_cw(self):
-        if not self.sessions.cw:
+        if not self.sessions.cw or not self.cw_on.get():
             return
         from cw import Scrollback
 
@@ -1551,13 +1645,31 @@ class DesktopApp:
             state.get("offset", 0),
         )
         text = self.cw_history.text
-        if text != getattr(self, "cw_contents", None):
-            self.cw_contents = text
+        if text != getattr(
+            self, "cw_contents", None
+        ) or self.cw_history.start != getattr(self, "cw_text_start", None):
+            old = getattr(self, "cw_contents", "")
+            drop = self.cw_history.start - getattr(
+                self, "cw_text_start", self.cw_history.start
+            )
+            self.cw_contents, self.cw_text_start = text, self.cw_history.start
             bottom = self.cw_text.yview()[1] >= 0.98
             position = self.cw_text.yview()[0]
             self.cw_text.configure(state="normal")
-            self.cw_text.delete("1.0", "end")
-            self.cw_text.insert("1.0", text)
+            if 0 < drop <= len(old):
+                self.cw_text.delete("1.0", f"1.0+{drop}c")
+                old = old[drop:]
+            elif drop:
+                old = ""
+                self.cw_text.delete("1.0", "end")
+            prefix = len(old) if text.startswith(old) else 0
+            if not prefix:
+                while prefix < min(len(old), len(text)) and old[prefix] == text[prefix]:
+                    prefix += 1
+            if prefix < len(old):
+                self.cw_text.delete(f"1.0+{prefix}c", "end-1c")
+            if prefix < len(text):
+                self.cw_text.insert("end-1c", text[prefix:])
             self.cw_text.configure(state="disabled")
             self.cw_text.see("end") if bottom else self.cw_text.yview_moveto(position)
         label = (
@@ -1747,23 +1859,26 @@ class DesktopApp:
                     self.frequency.configure(
                         text=f"{hz/1e6:.6f} MHz" if hz else "Connecting…"
                     )
-                    self.radio_mode.set(
-                        {
-                            0: "LSB",
-                            1: "USB",
-                            2: "AM",
-                            3: "CW",
-                            4: "RTTY",
-                            5: "FM",
-                            7: "CW-R",
-                            8: "RTTY-R",
-                        }.get(rx.radio_state.get("mode"), "USB")
-                    )
+                    radio_mode = {
+                        0: "LSB",
+                        1: "USB",
+                        2: "AM",
+                        3: "CW",
+                        4: "RTTY",
+                        5: "FM",
+                        7: "CW-R",
+                        8: "RTTY-R",
+                    }.get(rx.radio_state.get("mode"), "USB")
+                    if self.radio_mode.get() != radio_mode:
+                        self.radio_mode.set(radio_mode)
                     bands = presets(
                         rx.radio_state.get("profile", DEFAULT_PROFILE),
-                        cw=self.cw_on.get(),
+                        cw=rx.radio_state.get("mode") in (3, 7),
                     )
-                    self.radio_band_combo.configure(values=[name for name, _ in bands])
+                    options = tuple(name for name, _ in bands)
+                    if options != getattr(self, "radio_band_options", None):
+                        self.radio_band_options = options
+                        self.radio_band_combo.configure(values=options)
                     self.refresh_cw()
                     self.draw_spectrum()
                 elif s.mode == "ft8":
@@ -1905,6 +2020,15 @@ class DesktopApp:
                 self.tabs.select(self.frames[event.widget.tab_key])
             return "break"
         kind = event.widget.winfo_class()
+        if (
+            kind == "Text"
+            and event.widget is self.cw_text
+            and event.keysym.lower() == "w"
+            and not control
+        ):
+            if not repeated:
+                self.disable_cw()
+            return "break"
         if kind in (
             "Entry",
             "TEntry",

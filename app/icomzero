@@ -23,6 +23,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from shutdown import stop_receiver
+from bandplan import visible_edges
 
 from countries import message_country, activation_cq, short_country
 from models import MIN_HZ, MAX_HZ, DEFAULT_PROFILE, PROFILES, RADIO_CHOICES, presets
@@ -488,7 +489,7 @@ class Display:
         self.zoom = zoom
         self.update_waterfall(scope, frequency)
         profile = (radio_state or {}).get("profile", DEFAULT_PROFILE)
-        bands = presets(profile, cw=cw_enabled or (radio_state or {}).get("mode") in (3,7))
+        bands = presets(profile, cw=(radio_state or {}).get("mode") in (3,7))
         if selected is not None:
             label(12, 7, "Setup", "title")
             label(185, 14, (radio_state or {}).get("model", "Network radio"), "small", MUTED)
@@ -542,6 +543,11 @@ class Display:
                 start, end = self.edges
                 draw.line([(12 + x, 67 - min(level, 160) * 31 // 160)
                            for x, level in enumerate(self.levels)], fill=GREEN)
+                for name, edge, kind in visible_edges(start, end):
+                    x = 12 + round((edge - start) * (WATERFALL_W - 1) / (end - start))
+                    color = "#62d6ab" if kind == "start" else "#ef8a86"
+                    draw.line((x, 35, x, 137), fill=color, width=1)
+                    draw.text((max(12, min(265, x + 2)), 36), name + (" L" if kind == "start" else " H"), font=self.fonts["small"], fill=color)
                 if frequency and start <= frequency <= end:
                     x = 12 + round((frequency - start) * (WATERFALL_W - 1) / (end - start))
                     draw.line((x, 35, x, 137), fill="#ffcc71")
@@ -689,7 +695,7 @@ def ui(lcd, keyboard):
                 cw_state.update(cw_history.view())
             if cw_state is not None and not cw_active:
                 cw_state["status"] = "Connect to decode" if not rx.busy() else "Paused during TX/tuning"
-            bands = presets(rx.radio_state.get("profile", DEFAULT_PROFILE), cw=cw_enabled or mode in (3, 7))
+            bands = presets(rx.radio_state.get("profile", DEFAULT_PROFILE), cw=mode in (3, 7))
             busy = rx.busy()
             if not busy:
                 band = None

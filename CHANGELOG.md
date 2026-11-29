@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0 — 2026-11-29
+
+- Reduce Radio redraw overhead on uConsole by reusing the Tk waterfall image and spectrum objects, caching unchanged tab drawings and band options, and avoiding hidden-widget painting. Limit curve points to source resolution.
+- Reduce shared CW detector overhead for small-window noise statistics while preserving the existing linear quantile calculation.
+- Replace full CW-text rewrites with incremental append/correction/trim updates. Add a larger, resizable CW pane with a scrollbar, Expand CW/Split view and Close CW controls; W/CW decode shows or hides it.
+- Add Region 2 band-edge guides: green lower edges and red upper edges on spectrum/waterfall, plus desktop band-range labels. Use the published IARU Region 2 plan as receive-navigation guidance.
+- Set rounded central HF Radio presets, including 7.100 MHz on 40m and 14.200 MHz on 20m. A decoder-only toggle no longer substitutes CW-specific band presets; explicitly selecting CW mode retains its CW presets.
+
 ## 0.19.5 — 2026-11-25
 
 - Distinguish incoming replies containing our callsign from our own FT8 transmissions on both platforms: yellowish reply backgrounds with dark blue text, and quieter dark blue TX rows with subdued blue-gray text.
