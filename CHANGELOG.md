@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1 — 2026-11-29
+
+- Accept the native Icom 21-byte keepalive format with a zero declared header length. Previously these real-radio pings and replies were discarded, so radio keepalive requests went unanswered and client ping sequences did not advance.
+- Preserve strict lengths for other packets and peer/session validation. Keep RF thresholds and telemetry-loss deadlines unchanged.
+- Add zero-length keepalive request/reply, conventional-format and malformed/foreign-peer regressions.
+
 ## 0.20.0 — 2026-11-29
 
 - Reduce Radio redraw overhead on uConsole by reusing the Tk waterfall image and spectrum objects, caching unchanged tab drawings and band options, and avoiding hidden-widget painting. Limit curve points to source resolution.
