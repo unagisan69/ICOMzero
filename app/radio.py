@@ -166,7 +166,14 @@ class Channel:
         if len(data) < 16:
             return None
         size, kind, seq, sender, receiver = HEADER.unpack_from(data)
-        if size != len(data) or receiver not in (0, self.local):
+        # Native Icom keepalives may leave the header length at zero. The
+        # fixed 21-byte ping layout still has to match exactly; other packets
+        # retain strict length checks. Normalize for the ping handler below.
+        if kind == 7 and len(data) == 21 and size in (0, 21) and data[16] in (0, 1):
+            size = 21
+        elif size != len(data):
+            return None
+        if receiver not in (0, self.local):
             return None
         if size == 16 and kind == 4:
             self.remote = sender
