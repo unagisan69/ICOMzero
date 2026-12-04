@@ -21,6 +21,7 @@ class StreamNegotiation(unittest.TestCase):
         refusals=1,
         audio_gap=False,
         drop_capabilities=False,
+        standby=False,
     ):
         stop = threading.Event()
         errors, statuses, frames, state, requests = [], [], [], {}, []
@@ -43,6 +44,8 @@ class StreamNegotiation(unittest.TestCase):
         inject_range = repair_complete = False
         lost_packets = {}
         repaired = set()
+        power_on_at = []
+        resumed_queries = []
 
         def reply(sock, address, local, kind, body=b""):
             seq = seqs[sock]
@@ -160,6 +163,13 @@ class StreamNegotiation(unittest.TestCase):
                                 if suspended:
                                     continue
                                 cmd = data[25:-1]
+                                if standby:
+                                    if cmd == b"\x18\x01":
+                                        power_on_at.append(time.monotonic())
+                                    elif not power_on_at:
+                                        continue
+                                    elif cmd in (b"\x03", b"\x04"):
+                                        resumed_queries.append(time.monotonic())
                                 payload = (
                                     b"\x03" + encode_frequency(7074000)
                                     if cmd == b"\x03"
@@ -253,6 +263,10 @@ class StreamNegotiation(unittest.TestCase):
             audio_idles, [], "Audio transport injected tracked empty packets"
         )
         self.assertEqual(state.get("frequency"), 7074000)
+        if standby:
+            self.assertEqual(len(power_on_at), 1)
+            self.assertTrue(resumed_queries)
+            self.assertGreaterEqual(min(resumed_queries) - power_on_at[0], 2.95)
         self.assertEqual(len(requests), refusals + 1)
         self.assertNotEqual(requests[0], requests[1])
         self.assertIn("Radio busy; waiting to open stream", statuses)
@@ -287,6 +301,9 @@ class StreamNegotiation(unittest.TestCase):
 
     def test_zero_port_busy_reply_retries_fresh_transaction(self):
         self.run_radio(0)
+
+    def test_standby_receiver_wakes_and_resumes_after_boot_pause(self):
+        self.run_radio(0, standby=True)
 
     def test_old_session_can_refuse_more_than_four_times_then_release(self):
         from unittest.mock import patch
