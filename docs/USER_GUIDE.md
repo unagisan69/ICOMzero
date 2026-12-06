@@ -24,7 +24,7 @@ Install **ICOMzero** from the **App Store** on your Cardputer Zero.
 2. Find **ICOMzero**, or enter the share code **ICMZ**.
 3. Select **Install**, then open **ICOMzero** from APPLaunch.
 
-Connect the Cardputer to a network that can reach the radio and enable the radio's network control with a configured user account.
+Connect the Cardputer to a network that can reach the radio and enable the radio's network control with a configured user account. Native Icom connections also send a one-time power-on command when a standby receiver does not answer initial CI-V queries, then allow three seconds for booting. The radio must retain network access in standby; this cannot wake a radio with its DC supply switched off. Closing ICOMzero leaves radio power on.
 
 For manual installation, download the `.deb` from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases), then install it on the Cardputer.
 

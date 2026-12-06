@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.2 — 2026-12-04
+
+- Wake a standby Icom receiver after authenticated LAN/CI-V setup if normal frequency and mode queries receive no answer. Send power-on only once per connection and pause CI-V commands for three seconds while the receiver boots.
+- Skip power-on when the receiver already answers; reconnect recovery does not repeatedly power it on. Closing the app does not power the receiver off.
+- Add standby startup, quiet boot interval, already-running receiver and channel readiness regressions, including a simulated UDP radio.
+
 ## 0.20.1 — 2026-11-29
 
 - Accept the native Icom 21-byte keepalive format with a zero declared header length. Previously these real-radio pings and replies were discarded, so radio keepalive requests went unanswered and client ping sequences did not advance.

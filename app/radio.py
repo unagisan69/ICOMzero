@@ -641,6 +641,7 @@ def listen(
                                         on_state,
                                         profile,
                                         tx_enabled,
+                                        wake_on_connect=True,
                                     )
                                     if civ.tx_enabled:
                                         from ft8tx import Pacer

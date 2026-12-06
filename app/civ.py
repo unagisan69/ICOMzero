@@ -91,6 +91,7 @@ class Civ:
         on_state=lambda *_: None,
         profile=DEFAULT_PROFILE,
         tx_enabled=False,
+        wake_on_connect=False,
     ):
         self.profile = profile
         self.channel = channel
@@ -127,6 +128,8 @@ class Civ:
         self.original_controls = {}
         self.created = time.monotonic()
         self.started_at = None
+        self.wake_on_connect = wake_on_connect
+        self.wake_until = None
         self.last_control = None
         self.recovering = False
         self.recovery_fields = set()
@@ -250,6 +253,26 @@ class Civ:
     def tick(self, now):
         if not self.channel.ready:
             return
+        if self.wake_until is not None:
+            if now < self.wake_until:
+                return
+            self.wake_until = None
+            self.started_at = now
+            self.on_state("radio_waking", False)
+        if self.wake_on_connect and self.started_at is not None:
+            if self.frequency is not None and self.mode is not None:
+                self.wake_on_connect = False
+            elif now - self.started_at >= 0.5:
+                # Standby still exposes the LAN/serial bridge, but ordinary
+                # frequency/mode queries cannot power up the receiver. Send
+                # CI-V power-on once, then leave its boot interval quiet.
+                self.wake_on_connect = False
+                self.send(b"\x18\x01")
+                self.wake_until = now + 3.0
+                self.next_open = self.wake_until
+                self.next_command = self.wake_until
+                self.on_state("radio_waking", True)
+                return
         if self.tx_enabled:
             if self.ptt_state or self.tuning_requested or self.tuner_state == 2:
                 self.protection.check()
