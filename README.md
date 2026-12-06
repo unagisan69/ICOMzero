@@ -13,7 +13,7 @@ Direct network listening · Live waterfall · CW decoding · FT8 contacts & logg
 [![Share code ICMZ](https://img.shields.io/badge/share_code-ICMZ-173c49?style=flat-square)](#install)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
-[uConsole guide](docs/UCONSOLE.md) · [简体中文设置教程](docs/SETUP.zh-CN.md) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Supported radios](#supported-radios) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md)
+[uConsole guide](docs/UCONSOLE.md) · [简体中文设置教程](docs/SETUP.zh-CN.md) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Supported radios](#supported-radios) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md) · [Donate](#support-icomzero)
 
 </div>
 
@@ -205,6 +205,18 @@ In text fields, **Enter** edits/saves, **Esc** cancels/returns, **Backspace** er
 **IC-7300MK2 is tested on physical hardware. Other profiles have protocol/emulator coverage and await physical-radio validation.** IC-R8600 is receive-only; other controls depend on each radio's capabilities.
 
 The original IC-7300 and USB/serial-only wfview radios need a computer bridge and are outside this direct-network release. IC-7850/7851 use the shared IC-785x profile.
+
+## Support ICOMzero
+
+Enjoying ICOMzero? Bitcoin donations help support continued development and testing.
+
+**Bitcoin (BTC)**
+
+```text
+bc1qfza9fgyrp7pe8kule4g690mhz7gavat8chqdu5
+```
+
+Thank you for supporting the project!
 
 ## Guides & project
 
