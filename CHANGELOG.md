@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.3 — 2026-12-08
+
+- Repair FT8 TX setup from current radio readbacks while receiving. Band/mode changes or lost setup writes no longer leave DATA mode disabled permanently after an earlier successful setup.
+- Set USB before DATA, request readbacks, and retry only mismatched settings at a bounded interval. Do not change these settings during TX, pending PTT, antenna tuning or a latched RF fault. Keep readback requirements and RF safety limits unchanged.
+- Add regressions for DATA clearing after setup, dropped writes, retry limits, mode/data ordering and TX/tuner exclusion.
+
 ## 0.20.2 — 2026-12-04
 
 - Wake a standby Icom receiver after authenticated LAN/CI-V setup if normal frequency and mode queries receive no answer. Send power-on only once per connection and pause CI-V commands for three seconds while the receiver boots.
