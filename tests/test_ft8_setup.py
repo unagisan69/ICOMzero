@@ -91,3 +91,74 @@ class DigitalSetup(unittest.TestCase):
         self.civ.close()
         for prefix in self.civ.tx_controls.values():
             self.assertIn(prefix + b"\x01", self.channel.sent)
+
+    def ready(self):
+        self.response(b"\x04\x01\x01")
+        self.response(self.civ.tx_source + b"\x05")
+        self.response(b"\x1a\x06\x01\x01")
+        self.civ.preparing = self.civ.prepared = True
+
+    def ticks(self, start, count=20):
+        for i in range(count):
+            self.civ.tick(start + i * 0.03)
+
+    def test_data_cleared_after_success_is_repaired_with_bounded_retries(self):
+        self.ready()
+        self.assertTrue(self.civ.tx_ready(14074000))
+        self.response(b"\x1a\x06\x00\x00")  # Band/mode operation cleared DATA.
+        self.ticks(10)
+        write = b"\x1a\x06\x01\x01"
+        self.assertEqual(self.channel.sent.count(write), 1)
+        self.assertFalse(self.civ.tx_ready(14074000))  # Queuing is not confirmation.
+        self.ticks(10.8)  # First write was dropped: retry while still in RX.
+        self.assertEqual(self.channel.sent.count(write), 2)
+        self.response(write)
+        self.ticks(11.6)
+        self.assertEqual(self.channel.sent.count(write), 2)
+        self.assertTrue(self.civ.tx_ready(14074000))
+        self.civ.close()
+        self.assertIn(b"\x1a\x06\x00\x00", self.channel.sent)
+
+    def test_usb_is_repaired_before_data_and_readback_is_required(self):
+        self.ready()
+        self.response(b"\x04\x00\x01")
+        self.ticks(10)
+        self.assertLess(
+            self.channel.sent.index(b"\x06\x01\x01"),
+            self.channel.sent.index(b"\x1a\x06\x01\x01"),
+        )
+        self.assertFalse(self.civ.tx_ready(14074000))
+
+    def test_repair_waits_for_rx_and_tuner_completion(self):
+        for blocker in ("ptt_state", "ptt_pending", "tuning_requested", "tuner_state"):
+            with self.subTest(blocker=blocker):
+                self.setUp()
+                self.ready()
+                self.response(b"\x1a\x06\x00\x00")
+                setattr(self.civ, blocker, 2 if blocker == "tuner_state" else True)
+                self.ticks(10)
+                self.assertNotIn(b"\x1a\x06\x01\x01", self.channel.sent)
+                self.assertFalse(self.civ.tx_ready(14074000))
+
+    def test_new_prepare_can_retry_immediately_after_previous_attempt(self):
+        self.ready()
+        self.response(b"\x1a\x06\x00\x00")
+        self.civ.prepare_retry = 100
+        self.commands.append(("ft8_prepare", None))
+        self.ticks(10)
+        self.assertIn(b"\x1a\x06\x01\x01", self.channel.sent)
+
+    def test_queued_repair_waits_if_tx_begins_before_dispatch(self):
+        self.ready()
+        self.response(b"\x1a\x06\x00\x00")
+        self.civ.next_command = 11
+        self.civ.tick(10)  # Queue repairs while RX; dispatcher is not due yet.
+        self.response(b"\x1a\x06\x01\x01")
+        self.assertFalse(self.civ.tx_ready(14074000))  # Writes still queued.
+        self.civ.ptt_state = True
+        self.ticks(11)
+        self.assertNotIn(b"\x1a\x06\x01\x01", self.channel.sent)
+        self.assertIn(b"\x1c\x00", self.channel.sent)  # Readbacks still flow.
+        self.civ.ptt_state = False
+        self.ticks(12)
+        self.assertIn(b"\x1a\x06\x01\x01", self.channel.sent)

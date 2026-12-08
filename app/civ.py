@@ -136,6 +136,8 @@ class Civ:
         self.source = self.data_mode = self.frequency = self.mode = None
         self.original_source = self.original_data = None
         self.preparing = self.prepared = False
+        self.prepare_retry = 0
+        self.prepare_writes = set()
         self.rx_preparing = self.data_changed = False
         self.data_filter = None
         self.ptt_state = False
@@ -201,6 +203,7 @@ class Civ:
         return (
             self.tx_enabled
             and self.prepared
+            and not any(cmd in self.prepare_writes for cmd in self.pending)
             and not self.recovering
             and not self.protection.fault
             and not self.tuning_requested
@@ -412,23 +415,44 @@ class Civ:
                 self.data_changed = True
             if (
                 self.preparing
-                and not self.prepared
+                and now >= self.prepare_retry
                 and self.original_source is not None
                 and self.original_data is not None
                 and len(self.original_controls) == len(self.tx_controls)
                 and not self.ptt_state
                 and not self.ptt_pending
+                and not self.tuning_requested
+                and self.tuner_state != 2
+                and not self.protection.fault
             ):
-                self.schedule(
-                    self.tx_source + bytes((self.profile["tx_lan"],)), urgent=True
-                )
+                # Mode/band changes can clear DATA after an earlier successful
+                # setup. Reconcile actual readbacks, with bounded retries for
+                # lost writes, instead of treating queued writes as permanent.
+                repairs = []
+                if self.mode != 1:
+                    repairs.extend((b"\x06\x01\x01", b"\x04"))
+                if self.source != self.profile["tx_lan"]:
+                    repairs.extend(
+                        (self.tx_source + bytes((self.profile["tx_lan"],)), self.tx_source)
+                    )
                 wanted = self.profile.get("ft8_data_mode", 0)
-                self.schedule(
-                    b"\x1a\x06" + bytes((wanted, 1 if wanted else 0)), urgent=True
-                )
-                for query in self.tx_controls.values():
-                    self.schedule(query + b"\x00", urgent=True)
+                if (
+                    self.mode != 1
+                    or self.data_mode != wanted
+                    or (wanted and self.data_filter != 1)
+                ):
+                    repairs.extend(
+                        (b"\x1a\x06" + bytes((wanted, 1 if wanted else 0)), b"\x1a\x06")
+                    )
+                for name, query in self.tx_controls.items():
+                    if self.controls.get(name) != 0:
+                        repairs.extend((query + b"\x00", query))
+                # USB must be set before DATA: a mode write can clear DATA.
+                self.prepare_writes.update(repairs[::2])
+                for command in reversed(repairs):
+                    self.schedule(command, urgent=True)
                 self.prepared = True
+                self.prepare_retry = now + 0.75
             (
                 self.on_state("tx_ready", self.tx_ready(self.frequency))
                 if self.tx_enabled
@@ -457,6 +481,7 @@ class Civ:
                     self.rx_preparing = True
                 elif action == "ft8_prepare" and self.tx_enabled:
                     self.preparing = True
+                    self.prepare_retry = 0
                 elif (
                     action == "tx_power"
                     and self.tx_enabled
@@ -549,7 +574,26 @@ class Civ:
             self.schedule(b"\x03", urgent=True)
             self.retry_tune = now + 0.2
         elif self.pending:
-            self.send(self.pending.popleft())
+            blocked = (
+                self.ptt_state
+                or self.ptt_pending
+                or self.tuning_requested
+                or self.tuner_state == 2
+                or self.protection.fault
+            )
+            command = next(
+                (
+                    cmd
+                    for cmd in self.pending
+                    if not blocked or cmd not in self.prepare_writes
+                ),
+                None,
+            )
+            if command is None:
+                return
+            self.pending.remove(command)
+            self.send(command)
+            self.prepare_writes.discard(command)
         else:
             return
         self.next_command = now + 0.025

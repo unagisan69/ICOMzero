@@ -257,6 +257,7 @@ class InterfaceRecovery(unittest.TestCase):
         receiver = module["Receiver"]()
         receiver.thread = type("Running", (), {"is_alive": lambda self: True})()
         receiver.frequency = 7_090_000
+        receiver.step = 1000  # Exercise tuning independently of saved user settings.
         receiver.tune(steps=1)
         self.assertEqual(receiver.displayed_frequency(), 7_091_000)
         receiver.frequency_changed(7_090_000)
