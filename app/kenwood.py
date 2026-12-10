@@ -76,6 +76,7 @@ class Cat:
         on_scope,
         on_state,
         tx_enabled=False,
+        voice_enabled=False,
     ):
         self.send = send
         self.user, self.password, self.admin = user, password, admin
@@ -92,7 +93,9 @@ class Cat:
         self.original_power = self.current_power = None
         self.requested_power = self.power_target = None
         self.meters_subscribed = False
-        self.tx_enabled = tx_enabled
+        self.tx_enabled = tx_enabled or voice_enabled
+        self.voice_enabled = voice_enabled
+        self.voice_restore = False
         self.frequency = self.mode = None
         self.controls = {}
         self.original_controls = {}
@@ -283,7 +286,7 @@ class Cat:
         if self.tx_enabled or not enabled:
             enabled = enabled and not self.protection.fault
             if enabled:
-                self.protection.begin()
+                self.protection.begin(voice=self.voice_enabled)
             self.send("TX0" if enabled else "RX")
             self.ptt_pending = True
             self.ptt_expected = enabled
@@ -301,11 +304,67 @@ class Cat:
             and self.sources.get("MS0") == 3
             and self.sources.get("MS1") == 3
             and self.frequency == dial
-            and self.mode == 1
+            and (self.mode in (0, 1, 2, 5) if self.voice_enabled else self.mode == 1)
             and all(self.controls.get(name) == 0 for name in ("TB", "RT", "XT"))
         )
 
+    def voice_eligible(self):
+        return (
+            self.voice_enabled
+            and self.authenticated
+            and self.mode in (0, 1, 2, 5)
+            and self.frequency is not None
+            and not self.ptt_state
+            and not self.ptt_pending
+            and not self.tuning_requested
+            and self.tuner_state != 2
+            and not self.protection.fault
+        )
+
+    def prepare_voice(self):
+        self.original_sources = {}
+        self.original_controls = {}
+        self.sources.clear()
+        self.controls.clear()
+        self.preparing, self.prepared = True, False
+
+    def release_voice(self):
+        self.preparing = False
+        self.voice_restore = True
+
+    def voice_restored(self):
+        return not self.voice_restore
+
     def tx_poll(self):
+        if self.voice_enabled and not (
+            self.preparing
+            or self.voice_restore
+            or self.prepared
+            or self.ptt_state
+            or self.ptt_pending
+            or self.tuning_requested
+        ):
+            self.send("IF")
+            self.on_state("tx_ready", False)
+            return
+        if (
+            self.voice_restore
+            and not self.ptt_state
+            and not self.ptt_pending
+            and self.tuner_state != 2
+        ):
+            changed = False
+            if self.prepared:
+                for source, value in self.original_sources.items():
+                    if self.sources.get(source) != value:
+                        self.send(f"{source}{value:02d}")
+                        changed = True
+                for query, value in self.original_controls.items():
+                    if self.controls.get(query) != value:
+                        self.send(f"{query}{value}")
+                        changed = True
+            if not changed:
+                self.prepared = self.voice_restore = False
         if not self.meters_subscribed:
             self.send("RM11")
             self.send("RM21")
@@ -397,7 +456,12 @@ class Cat:
             self.send("AC111")
 
     def close(self):
-        if self.tx_enabled or self.ptt_state or self.tuning_requested or self.tuner_state == 2:
+        if (
+            self.tx_enabled
+            or self.ptt_state
+            or self.tuning_requested
+            or self.tuner_state == 2
+        ):
             if self.tuning_requested or self.tuner_state == 2:
                 self.send("AC100")
             self.ptt(False)
@@ -437,6 +501,7 @@ def listen(
     take_tx=lambda: None,
     on_audio_gap=lambda: None,
     connect_deadline=None,
+    voice_control=None,
 ):
     for value in (username, password):
         if not 1 <= len(value) <= 99 or any(
@@ -464,16 +529,17 @@ def listen(
                 on_scope,
                 on_state,
                 tx_enabled,
+                voice_enabled=voice_control is not None,
             )
             pcm = Pcm()
             buffer = bytearray()
             last_seq = None
             deadline = time.monotonic() + 8
             poll = 0
-            pacer = None
+            pacer = voice = None
             tx_sequence = 0
             pending_tune = None
-            if tx_enabled:
+            if tx_enabled or voice_control is not None:
                 from ft8tx import Pacer
 
                 def tx_job():
@@ -489,17 +555,37 @@ def listen(
                     audio.sendto(header + partial, (address, audio_port))
                     tx_sequence = (tx_sequence + 1) & 65535
 
-                pacer = Pacer(
-                    tx_job,
-                    cat.ptt,
-                    send_pcm,
-                    cat.tx_ready,
-                    lambda: cat.ptt_state,
-                    lambda value: on_state("tx_status", value),
-                    16000,
-                    protection=cat.protection.check,
-                    off_confirmed=lambda: not cat.ptt_state and not cat.ptt_pending,
-                )
+                if voice_control is not None:
+                    from voice import Pacer as VoicePacer
+
+                    voice = VoicePacer(
+                        voice_control,
+                        cat.prepare_voice,
+                        cat.release_voice,
+                        cat.ptt,
+                        send_pcm,
+                        lambda: cat.tx_ready(cat.frequency),
+                        lambda: cat.ptt_state and not cat.ptt_pending,
+                        lambda: not cat.ptt_state and not cat.ptt_pending,
+                        cat.voice_restored,
+                        cat.voice_eligible,
+                        cat.protection.check,
+                        cat.protection.trip,
+                        on_state,
+                        rate=16000,
+                    )
+                else:
+                    pacer = Pacer(
+                        tx_job,
+                        cat.ptt,
+                        send_pcm,
+                        cat.tx_ready,
+                        lambda: cat.ptt_state,
+                        lambda value: on_state("tx_status", value),
+                        16000,
+                        protection=cat.protection.check,
+                        off_confirmed=lambda: not cat.ptt_state and not cat.ptt_pending,
+                    )
             on_status("Signing in")
             send("##CN")
             try:
@@ -508,6 +594,10 @@ def listen(
                     if pacer and cat.authenticated:
                         pacer.tick()
                         if pacer.armed or cat.tuning_requested or cat.tuner_state == 2:
+                            deadline = now + 6
+                    if voice and cat.authenticated:
+                        voice.tick(now)
+                        if voice.phase != "idle":
                             deadline = now + 6
                     if (
                         last_seq is not None
@@ -524,7 +614,7 @@ def listen(
                     if cat.authenticated and now >= poll:
                         for query in ("FA", "OM0", "NR", "AC", "DD4", "##DD2"):
                             send(query)
-                        if tx_enabled:
+                        if tx_enabled or voice_control is not None:
                             cat.tx_poll()
                         poll = now + 0.1 if pacer and pacer.armed else now + 0.25
                     if cat.authenticated:
@@ -549,7 +639,12 @@ def listen(
                         (control, audio),
                         (),
                         (),
-                        0.005 if pacer and pacer.armed else 0.02,
+                        (
+                            0.005
+                            if (pacer and pacer.armed)
+                            or (voice and voice.phase in ("tx", "draining"))
+                            else 0.02
+                        ),
                     )
                     for source in readable:
                         if source is control:
@@ -586,6 +681,9 @@ def listen(
                             on_status("Receiving audio")
                             on_audio(pcm.convert(samples))
             finally:
+                if voice:
+                    with suppress(OSError):
+                        voice.close()
                 if pacer:
                     with suppress(OSError):
                         pacer.close()

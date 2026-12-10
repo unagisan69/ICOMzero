@@ -138,6 +138,10 @@ class Receiver:
         self.audio_gap_observer = None
         self.play_audio = True
         self.tx_enabled = False
+        from voice import Control as VoiceControl
+        self.voice = VoiceControl()
+        self.voice.level = data.get("voice_level", 50)
+        self.voice_enabled = False
         self.tx_job = None
         self.tx_current = None
         self.session_revision = 0
@@ -189,7 +193,7 @@ class Receiver:
                     ever_ready = True
                 if self.audio_observer is not None:
                     self.audio_observer(pcm)
-                if not self.play_audio:
+                if not self.play_audio or (self.voice_enabled and (self.voice.wanted or self.voice.state != "idle")):
                     self.packets += 1
                     self.update("Receiving audio")
                     return
@@ -242,6 +246,7 @@ class Receiver:
                            admin=self.session_config.get("Login") == "Admin",
                            tx_enabled=self.tx_enabled, take_tx=self.take_tx,
                            on_audio_gap=self.audio_gap,
+                           voice_control=self.voice if self.voice_enabled else None,
                            connect_deadline=None if ever_ready else setup_deadline)
                     break
                 except (ConnectionLost, OSError) as error:
@@ -319,11 +324,23 @@ class Receiver:
         return job
 
     def stop_tx(self):
+        self.voice.cancel()
         with self.tune_lock:
             if self.tx_current is not None:
                 self.tx_current.cancel.set()
             if self.tx_job is not None:
                 self.tx_job.cancel.set()
+
+    def press_voice(self):
+        if not self.voice_enabled or not self.busy():
+            raise RadioError("Connect Radio before using PTT")
+        if not self.radio_state.get("profile", DEFAULT_PROFILE).get("transmit"):
+            raise RadioError("This radio is receive-only")
+        if self.radio_state.get("mode") not in (0, 1, 2, 5):
+            raise RadioError("Choose LSB, USB, AM or FM for voice PTT")
+        if self.radio_state.get("tx_fault"):
+            raise RadioError("Clear the TX warning before using PTT")
+        return self.voice.press()
 
     def frequency_changed(self, hz):
         with self.tune_lock:
@@ -489,6 +506,8 @@ class Display:
         self.zoom = zoom
         self.update_waterfall(scope, frequency)
         profile = (radio_state or {}).get("profile", DEFAULT_PROFILE)
+        voice_status = (radio_state or {}).get("radio_voice_status")
+        voice_level = (radio_state or {}).get("radio_voice_level", 50)
         bands = presets(profile, cw=(radio_state or {}).get("mode") in (3,7))
         if selected is not None:
             label(12, 7, "Setup", "title")
@@ -557,9 +576,9 @@ class Display:
                 wait = "Waiting for scope data" if status == "Receiving audio" else status
                 label(22, 74 if cw is not None else 91, wait, color=MUTED)
             label(12, 155, "Ent - ■" if busy else "Ent - ▶", "small", MUTED)
-            label(110, 155, "S - Settings", "small", MUTED)
+            label(110, 155, "Hold P - Talk", "small", MUTED)
             label(240, 155, "Tab - Help", "small", MUTED)
-            self.pointer_regions = [((12,151,105,169),[(28,1),(28,0)]), ((110,151,230,169),[(31,1),(31,0)]), ((240,151,319,169),[(15,1),(15,0)])]
+            self.pointer_regions = [((12,151,105,169),[(28,1),(28,0)]), ((240,151,319,169),[(15,1),(15,0)])]
         if cw is not None and band is None:
             draw.rounded_rectangle((8, 94, 312, 152), 5, fill="#111f2d", outline="#355361")
             detail = f"~{cw['pitch']} Hz" if cw.get("pitch") else cw.get("status", "Listening for CW")
@@ -586,6 +605,9 @@ class Display:
         if volume_visible:
             image = notice_popup(self, image, "Volume", f"{volume}%")
             draw = ImageDraw.Draw(image)
+        if voice_status and not help_open and radio_menu is None and band is None:
+            draw.rounded_rectangle((10, 131, 310, 150), 4, fill=CARD)
+            label(15, 133, voice_status, "small", "#ff8e92" if (radio_state or {}).get("voice_active") else GREEN)
         if help_open:
             draw.rounded_rectangle((6, 4, 314, 165), radius=7, fill=BG, outline=GREEN)
             label(18, 10, "Keyboard shortcuts", color=GREEN)
@@ -595,6 +617,7 @@ class Display:
                 ("M", "USB / LSB"),
                 ("N", "Noise reduction on / off" if profile["nr"] else "Noise reduction unavailable"),
                 ("T", "Antenna tune (transmits)" if profile["tuner"] and profile["transmit"] else "No antenna tuner"),
+                ("Hold P", "Microphone push-to-talk"),
                 (("Ctrl ←/→" if runtime_target()=="desktop" else "Fn + S / D"), "Volume down / up"),
                 (("Ctrl + M" if runtime_target()=="desktop" else "Fn + A"), "Mute / unmute"),
                 ("W", "CW decoder on / off"),
@@ -602,15 +625,15 @@ class Display:
                 ("S / Esc", "Radio settings / menu"),
             )
             for index, (key, action) in enumerate(shortcuts):
-                y = 33 + index * 11
+                y = 30 + index * 10
                 label(18, y, key, "small", GREEN)
                 label(101, y, action, "small")
             label(18, 149, "Tab / Esc - Close help", "small", MUTED)
         if radio_menu is not None:
             draw.rounded_rectangle((10, 23, 310, 153), 8, fill=BG, outline=GREEN)
             label(22, 34, "Radio settings", color=GREEN)
-            for index, text in enumerate(("Band", f"Tuning step: {step} Hz", "Mode: " + {0:"LSB",1:"USB",3:"CW",7:"CW-R"}.get((radio_state or {}).get("mode"),"USB"), "CW decoder: " + ("On" if cw_enabled else "Off"), "CW tone: " + (str(cw_tone) + " Hz" if cw_tone else "Auto"), "Back")):
-                y = 55 + index * 16
+            for index, text in enumerate(("Band", f"Tuning step: {step} Hz", "Mode: " + {0:"LSB",1:"USB",3:"CW",7:"CW-R"}.get((radio_state or {}).get("mode"),"USB"), "CW decoder: " + ("On" if cw_enabled else "Off"), "CW tone: " + (str(cw_tone) + " Hz" if cw_tone else "Auto"), f"Microphone level: {voice_level}%", "Back")):
+                y = 51 + index * 14
                 if radio_menu == index:
                     draw.rounded_rectangle((18, y-2, 302, y+18), 4, fill=CARD)
                 label(27, y, text, "small", GREEN if radio_menu == index else WHITE)
@@ -635,6 +658,7 @@ class Display:
 def ui(lcd, keyboard):
     from settings_ui import SettingsScreens
     from cw import Decoder as CWDecoder, Scrollback
+    from voice import physical_key_held
     display = Display(lcd)
     values = load()
     if not values[0]:
@@ -643,6 +667,7 @@ def ui(lcd, keyboard):
         if not values[0]:
             return
     rx = Receiver()
+    rx.voice_enabled = True
     cw_decoder = CWDecoder(rate=RATE)
     rx.audio_observer = cw_decoder.feed
     rx.audio_gap_observer = cw_decoder.discontinuity
@@ -650,6 +675,7 @@ def ui(lcd, keyboard):
     cw_enabled = False
     cw_tone = None
     zoom = 1
+    ptt_held = False
     last_mode = None
     shift = set()
     fn = False
@@ -668,6 +694,12 @@ def ui(lcd, keyboard):
     try:
         while True:
             now = time.monotonic()
+            if ptt_held:
+                if physical_key_held(keyboard, 25):
+                    rx.voice.heartbeat(now)
+                else:
+                    ptt_held = False
+                    rx.voice.release()
             if save_at is not None and now >= save_at:
                 save(values, rx.volume, rx.muted)
                 save_at = None
@@ -702,7 +734,8 @@ def ui(lcd, keyboard):
             scope = rx.scope if busy and rx.scope and now - rx.scope[0] < 2 else None
             state = (tuple(values), None, False, rx.status, 0 if rx.muted else rx.volume, busy,
                      rx.displayed_frequency() if busy else None, scope, band, now < volume_until,
-                     rx.radio_state, help_open, radio_menu, rx.step, cw_state, cw_enabled, cw_tone, zoom)
+                     {**rx.radio_state, "radio_voice_status": rx.voice.status if rx.voice.status != "Hold P to talk" else None,
+                      "radio_voice_level": rx.voice.level}, help_open, radio_menu, rx.step, cw_state, cw_enabled, cw_tone, zoom)
             if now >= next_paint and (state != redraw or now < initial):
                 display.render(*state)
                 redraw = state
@@ -715,6 +748,9 @@ def ui(lcd, keyboard):
                     (shift.add if pressed else shift.discard)(key)
                     continue
                 if not pressed:
+                    if key == 25:
+                        ptt_held = False
+                        rx.voice.release()
                     if key == held_scroll:
                         held_scroll = None
                     if held_tune is not None and key in (44, 46, 105, 106):
@@ -722,6 +758,15 @@ def ui(lcd, keyboard):
                     continue
                 if pressed == 2:
                     continue
+                if key == 25 and not fn and radio_menu is None and band is None and not help_open:
+                    try:
+                        ptt_held = rx.press_voice()
+                    except RadioError as error:
+                        rx.voice.status = str(error)
+                    continue
+                if ptt_held:
+                    ptt_held = False
+                    rx.voice.cancel()
                 if key in (KEY_FN_S, KEY_FN_D, KEY_VOLUME_DOWN, KEY_VOLUME_UP) or (fn and key in (31, 32)):
                     increase = key in (32, KEY_FN_D, KEY_VOLUME_UP)
                     rx.volume = min(100, max(0, rx.volume + (5 if increase else -5)))
@@ -738,7 +783,7 @@ def ui(lcd, keyboard):
                     if key in (1, 15, 31):
                         radio_menu = None
                     elif key in (33, 44, 103, 105, 45, 46, 108, 106):
-                        radio_menu = (radio_menu + (-1 if key in (33,44,103,105) else 1)) % 6
+                        radio_menu = (radio_menu + (-1 if key in (33,44,103,105) else 1)) % 7
                     elif key == 28:
                         if radio_menu == 0:
                             if busy and rx.frequency:
@@ -763,6 +808,13 @@ def ui(lcd, keyboard):
                             selection = picker.select("CW audio tone", ["Auto"] + [f"{hz} Hz" for hz in tones[1:]], "Choose the CW signal to decode", tones.index(cw_tone))
                             if selection is not None:
                                 cw_tone = tones[selection]
+                        elif radio_menu == 5:
+                            choices = list(range(0, 101, 10))
+                            picker = SettingsScreens(display, keyboard, keys_ready, text_character, ProfileStore(CONFIG))
+                            selected = picker.select("Microphone level", [f"{v}%" for v in choices], "Hold P to transmit voice", min(range(len(choices)), key=lambda i: abs(choices[i] - rx.voice.level)))
+                            if selected is not None:
+                                rx.voice.level = choices[selected]
+                                ProfileStore(CONFIG).preference("voice_level", rx.voice.level)
                         else:
                             radio_menu = None
                     continue
@@ -811,7 +863,9 @@ def ui(lcd, keyboard):
                 elif key == 48 and rx.frequency and busy:
                     band = min(range(len(bands)), key=lambda i: abs(bands[i][1] - rx.frequency))
                 elif key == 28:
-                    if busy:
+                    if rx.radio_state.get("tx_fault"):
+                        rx.command("clear_fault")
+                    elif busy:
                         rx.stop.set()
                     else:
                         try:

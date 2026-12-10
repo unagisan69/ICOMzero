@@ -179,8 +179,10 @@ class ProfileStore:
         self.write(data)
 
     def preference(self, key, value):
-        if key not in ("check_updates",):
+        if key not in ("check_updates", "voice_level"):
             raise ValueError("Unknown app preference")
         data = self.read()
-        data[key] = bool(value)
+        data[key] = (
+            max(0, min(100, int(value))) if key == "voice_level" else bool(value)
+        )
         self.write(data)

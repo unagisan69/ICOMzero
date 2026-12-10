@@ -27,15 +27,17 @@ class Protection:
         self.samples = {}
         self.started = None
         self.tuning = False
+        self.voice = False
         self.alc_since = None
         self.fault = None
         self.power_window = deque(maxlen=3)
         self.power_display = None
         self.power_trace = []
 
-    def begin(self, tuning=False, now=None):
+    def begin(self, tuning=False, now=None, voice=False):
         self.started = time.monotonic() if now is None else now
         self.tuning = tuning
+        self.voice = voice
         self.samples.clear()
         self.alc_since = None
         self.power_window.clear()
@@ -127,7 +129,7 @@ class Protection:
         ):
             if alc[0] >= 1.0:
                 return self.trip("ALC too high — reduce TX audio")
-            if alc[0] > 0.2:
+            if alc[0] > 0.2 and not self.voice:
                 if self.alc_since is None:
                     self.alc_since = now
                 if now - self.alc_since >= 0.3:

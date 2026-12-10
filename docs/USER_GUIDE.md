@@ -184,6 +184,12 @@ Add `--admin` for the administrator account. Passwords are entered at the prompt
 
 The radio capability snapshot is pinned in `app/radios.json`. Regenerate it with `python3 tools/update_radio_profiles.py /path/to/wfview`. It includes only wfview profiles that advertise native LAN support.
 
+## Radio voice PTT
+
+Hold **P** in Radio, wait for **TX**, and speak into the Cardputer’s built-in mic. Release to receive. **S → Microphone level** adjusts the saved input level. On uConsole, connect a USB microphone and use P or the hold-to-talk button; the Mic slider adjusts input level. PTT is unavailable in FT8, CW/RTTY and receive-only profiles. No microphone means no key-up.
+
+Voice retains the selected LSB/USB/AM/FM mode and restores prior input/DATA/offset settings after receive confirmation. Key/focus loss, emergency stop, microphone failure, RF protection and the three-minute TX limit stop transmission. Normal speech ALC is permitted below the redline; FT8’s stricter ALC guard is unchanged. Live RF/USB-mic voice testing remains pending.
+
 ## Credits
 
 The Icom LAN and Kenwood KNS/RTP implementations were developed using [wfview](https://github.com/wf-group/wfview/tree/8e4172c18bddc2efc6ba93fdbd33736ab0939bdd) as a reference, including its credential substitution table. Packaging uses [CardputerZero AppBuilder](https://github.com/CardputerZero/AppBuilder). ICOMzero is distributed under the GNU General Public License version 3. See [LICENSE](../LICENSE) and the [changelog](../CHANGELOG.md).

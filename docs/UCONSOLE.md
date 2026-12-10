@@ -4,7 +4,7 @@
 
 ICOMzero supports the **ClockworkPi uConsole running ARM64 Debian with a graphical desktop**, alongside the original Cardputer Zero build. The desktop frontend shares the same radio protocols, CW decoder, FT8 engine, logbook and settings. The native desktop frontend uses crisp system fonts, resizable tables and a full-width spectrum/waterfall. It does not require the Cardputer LCD or keypad devices.
 
-Four persistent tabs—**Radio, FT8, Log and Settings**—replace the compact launcher. Browse or add contacts, sync the log, or view settings while reception and FT8 sequencing continue in the background. The active session and emergency **Stop TX** remain visible. The rounded FT8 tab carries a red dot while armed or transmitting, even when viewing another tab. Closing the window, quitting from the keyboard or receiving a termination signal cancels RF work and waits for radio logout before exiting. Switching between Radio and FT8 cleanly hands off the radio connection; Log and Settings never own that connection. Connection changes and app installation require disconnecting first; station changes require stopping TX automation.
+Four persistent icon tabs in the left sidebar—**Radio, FT8, Log and Settings**—replace the compact launcher. Browse or add contacts, sync the log, or view settings while reception and FT8 sequencing continue in the background. The active session and emergency **Stop TX** remain visible. The rounded FT8 tab carries a red dot while armed or transmitting, even when viewing another tab. Closing the window, quitting from the keyboard or receiving a termination signal cancels RF work and waits for radio logout before exiting. Switching between Radio and FT8 cleanly hands off the radio connection; Log and Settings never own that connection. Connection changes and app installation require disconnecting first; station changes require stopping TX automation.
 
 The port is **keyboard-first**. Trackball clicks and the on-screen navigation buttons are optional. The desktop window works through X11/XWayland; the tested device runs Debian 13, labwc/Wayland and a 1280×720 screen.
 
@@ -116,6 +116,12 @@ Completed FT8 exchanges remain in the bounded decode history until they naturall
 Use an active NTP service before transmitting. **Chrony is recommended on uConsole** (`sudo apt install chrony`); it replaces systemd-timesyncd and monitors multiple time sources. Check `chronyc tracking` and `chronyc sources` after startup or a network change. Allow initial synchronization to settle before arming FT8.
 
 ICOMzero checks chrony's current **System time** correction, reference age and error estimate. A historical **Last offset** is not the remaining correction. TX remains blocked if synchronization is unavailable, correction or uncertainty exceeds 250 ms, or the accepted reference is stale. The original systemd-timesyncd check is retained for systems without chrony. Changing time services does not re-arm stopped automation.
+
+## Voice PTT
+
+In **Radio** only, hold **P** or hold the **Talk** button. Connect a USB microphone first; the uConsole has no built-in microphone. Wait for the red TX indicator before speaking, then release to return to receive. The Mic slider controls the saved input level. Voice PTT is available in LSB, USB, AM and FM on transmit-capable profiles; FT8 keeps its existing controls.
+
+No microphone means no key-up. Switching views, losing focus, stopping TX or closing the app releases voice PTT. Normal release finishes the short buffered audio tail; emergency stop skips that tail. SWR above 2.0, ALC redline, stale telemetry, mic loss, stalled audio and a three-minute TX limit stop voice. Press Enter in Radio to request TX-warning clearance. The radio’s previous input/DATA/offset settings are restored after receive is confirmed. Live USB-mic/RF testing is pending.
 
 ## Updates
 

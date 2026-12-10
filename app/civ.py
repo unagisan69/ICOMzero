@@ -92,6 +92,7 @@ class Civ:
         profile=DEFAULT_PROFILE,
         tx_enabled=False,
         wake_on_connect=False,
+        voice_enabled=False,
     ):
         self.profile = profile
         self.channel = channel
@@ -102,8 +103,13 @@ class Civ:
         self.take_commands = take_commands
         self.on_state = on_state
         self.tx_enabled = (
-            tx_enabled and profile.get("transmit", False) and "tx_source" in profile
+            (tx_enabled or voice_enabled)
+            and profile.get("transmit", False)
+            and "tx_source" in profile
         )
+        self.voice_enabled = voice_enabled and self.tx_enabled
+        self.voice_restore = False
+        self.voice_restore_retry = 0
         self.protection = Protection(profile, on_state)
         self.fault_applied = False
         self.clear_requested = None
@@ -118,7 +124,9 @@ class Civ:
         self.power_applied = False
         self.power_changed = False
         self.tx_source = bytes.fromhex(
-            profile.get("ft8_tx_source", profile.get("tx_source", ""))
+            profile.get("tx_source", "")
+            if self.voice_enabled
+            else profile.get("ft8_tx_source", profile.get("tx_source", ""))
         )
         self.tx_controls = {
             name: bytes.fromhex(value)
@@ -214,11 +222,56 @@ class Civ:
             and self.tuner_state != 2
             and (self.power_target is None or self.current_power == self.power_target)
             and self.source == self.profile["tx_lan"]
-            and self.data_mode == self.profile.get("ft8_data_mode", 0)
-            and (not self.profile.get("ft8_data_mode") or self.data_filter == 1)
-            and self.mode == 1
+            and self.data_mode
+            == (0 if self.voice_enabled else self.profile.get("ft8_data_mode", 0))
+            and (
+                self.voice_enabled
+                or not self.profile.get("ft8_data_mode")
+                or self.data_filter == 1
+            )
+            and (self.mode in (0, 1, 2, 5) if self.voice_enabled else self.mode == 1)
             and self.frequency == dial
             and all(self.controls.get(name) == 0 for name in self.tx_controls)
+        )
+
+    def voice_eligible(self):
+        return (
+            self.voice_enabled
+            and self.open
+            and self.mode in (0, 1, 2, 5)
+            and self.frequency is not None
+            and not self.ptt_state
+            and not self.ptt_pending
+            and not self.tuning_requested
+            and self.tuner_state != 2
+            and not self.protection.fault
+            and not self.recovering
+        )
+
+    def prepare_voice(self):
+        # Read fresh snapshots on each press; idle Radio need not poll all TX
+        # settings continuously, and front-panel changes must be preserved.
+        self.original_source = self.original_data = None
+        self.source = self.data_mode = self.data_filter = None
+        self.original_controls = {}
+        self.controls.clear()
+        self.preparing = True
+        self.prepared = False
+        self.prepare_retry = 0
+        self.tx_poll = 0
+
+    def release_voice(self):
+        self.preparing = False
+        self.pending = deque(
+            cmd for cmd in self.pending if cmd not in self.prepare_writes
+        )
+        self.prepare_writes.clear()
+        self.voice_restore = True
+        self.voice_restore_retry = 0
+
+    def voice_restored(self):
+        return not self.voice_restore and not any(
+            cmd in self.prepare_writes for cmd in self.pending
         )
 
     def recovered_field(self, name):
@@ -333,6 +386,48 @@ class Civ:
             self.next_open = now + 0.5
             self.next_command = max(self.next_command, now + 0.03)
         if self.open:
+            if (
+                self.voice_restore
+                and now >= self.voice_restore_retry
+                and not self.ptt_state
+                and not self.ptt_pending
+                and self.tuner_state != 2
+            ):
+                restore = []
+                if self.prepared:
+                    if (
+                        self.original_source is not None
+                        and self.source != self.original_source
+                    ):
+                        restore.extend(
+                            (
+                                self.tx_source + bytes((self.original_source,)),
+                                self.tx_source,
+                            )
+                        )
+                    if (
+                        self.original_data is not None
+                        and bytes((self.data_mode or 0, self.data_filter or 0))
+                        != self.original_data
+                    ):
+                        restore.extend((b"\x1a\x06" + self.original_data, b"\x1a\x06"))
+                    for name, value in self.original_controls.items():
+                        if self.controls.get(name) != value:
+                            restore.extend(
+                                (
+                                    self.tx_controls[name] + bytes((value,)),
+                                    self.tx_controls[name],
+                                )
+                            )
+                self.prepare_writes.update(restore[::2])
+                for command in reversed(restore):
+                    self.schedule(command, urgent=True)
+                if not restore and not any(
+                    cmd in self.prepare_writes for cmd in self.pending
+                ):
+                    self.prepared = False
+                    self.voice_restore = False
+                self.voice_restore_retry = now + 0.5
             target = self.take_tune()
             if target is not None and MIN_HZ <= target <= MAX_HZ:
                 self.tune_target = target
@@ -346,6 +441,8 @@ class Civ:
                         or self.ptt_pending
                         or self.tuning_requested
                         or self.tuner_state == 2
+                    ) and (
+                        not self.voice_enabled or self.preparing or self.voice_restore
                     ):
                         self.schedule(self.tx_source)
                         self.schedule(b"\x1a\x06")
@@ -357,8 +454,14 @@ class Civ:
                         if self.preparing and not self.prepared
                         else (
                             2
-                            if self.ptt_state or self.ptt_pending or self.tuning_requested
-                            else 0.5
+                            if self.ptt_state
+                            or self.ptt_pending
+                            or self.tuning_requested
+                            else (
+                                0.75
+                                if self.voice_enabled and not self.preparing
+                                else 0.5
+                            )
                         )
                     )
                 if (
@@ -440,15 +543,20 @@ class Civ:
                 # setup. Reconcile actual readbacks, with bounded retries for
                 # lost writes, instead of treating queued writes as permanent.
                 repairs = []
-                if self.mode != 1:
+                if not self.voice_enabled and self.mode != 1:
                     repairs.extend((b"\x06\x01\x01", b"\x04"))
                 if self.source != self.profile["tx_lan"]:
                     repairs.extend(
-                        (self.tx_source + bytes((self.profile["tx_lan"],)), self.tx_source)
+                        (
+                            self.tx_source + bytes((self.profile["tx_lan"],)),
+                            self.tx_source,
+                        )
                     )
-                wanted = self.profile.get("ft8_data_mode", 0)
+                wanted = (
+                    0 if self.voice_enabled else self.profile.get("ft8_data_mode", 0)
+                )
                 if (
-                    self.mode != 1
+                    (not self.voice_enabled and self.mode != 1)
                     or self.data_mode != wanted
                     or (wanted and self.data_filter != 1)
                 ):
@@ -505,7 +613,9 @@ class Civ:
                     )
                 elif action == "mode" and value in (0, 1, 3, 5, 7):
                     self.schedule(b"\x04", urgent=True)
-                    self.schedule(bytes((6, value, 2 if value in (3, 7) else 1)), urgent=True)
+                    self.schedule(
+                        bytes((6, value, 2 if value in (3, 7) else 1)), urgent=True
+                    )
                 elif action == "nr" and self.profile["nr"]:
                     if self.nr is None:
                         self.toggle_nr = not self.toggle_nr
@@ -546,7 +656,11 @@ class Civ:
                 and now >= self.next_scope
                 and now - self.last_scope > 2
             ):
-                for setting in ((0x11,) if self.tx_enabled else (0x10, 0x11)):
+                for setting in (
+                    (0x11,)
+                    if self.tx_enabled and not self.voice_enabled
+                    else (0x10, 0x11)
+                ):
                     self.schedule(bytes((0x27, setting)), urgent=self.tx_enabled)
                 self.next_scope = now + 2
         if now < self.next_command:
@@ -565,7 +679,7 @@ class Civ:
                 self.ptt_retry_at = now + 0.18
                 self.ptt_retry_until = now + 0.4
                 self.on_state("ptt_on_attempts", self.ptt_on_attempts)
-                self.protection.begin()
+                self.protection.begin(voice=self.voice_enabled)
                 self.meter_poll = 0
                 self.meter_index = 0
                 # Never replay an expired PTT-on in response to a late repair.
@@ -624,9 +738,18 @@ class Civ:
                 (
                     cmd
                     for cmd in self.pending
-                    if not blocked or cmd not in self.prepare_writes
+                    if not blocked
+                    or cmd not in self.prepare_writes
+                    or (
+                        self.voice_restore
+                        and not self.ptt_state
+                        and not self.ptt_pending
+                        and not self.tuning_requested
+                        and self.tuner_state != 2
+                    )
                     if not (self.ptt_pending and self.open and not self.recovering)
-                    or cmd in (
+                    or cmd
+                    in (
                         b"\x1c\x00",
                         b"\x1c\x01",
                         b"\x1c\x01\x00",
@@ -772,7 +895,9 @@ class Civ:
                 self.on_state("tuner_at", self.tuner_at)
                 self.on_state("tune_seen_active", self.tune_seen_active)
                 self.finish_tuner_if_idle()
-            elif command.startswith(b"\x27\x00\x00") and not self.tx_enabled:
+            elif command.startswith(b"\x27\x00\x00") and (
+                not self.tx_enabled or self.voice_enabled
+            ):
                 result = self.scope.parse(command[3:])
                 if result:
                     self.last_scope = time.monotonic()
@@ -787,7 +912,13 @@ class Civ:
                 setting, value = command[1:]
                 if value in (0, 1):
                     self.scope_settings.setdefault(setting, value)
-                    wanted = 0 if self.tx_enabled and setting == 0x11 else 1
+                    wanted = (
+                        0
+                        if self.tx_enabled
+                        and not self.voice_enabled
+                        and setting == 0x11
+                        else 1
+                    )
                     if value != wanted:
                         self.schedule(
                             bytes((0x27, setting, wanted)), urgent=self.tx_enabled
@@ -796,7 +927,12 @@ class Civ:
 
     def close(self):
         commands = []
-        if self.tx_enabled or self.ptt_state or self.tuning_requested or self.tuner_state == 2:
+        if (
+            self.tx_enabled
+            or self.ptt_state
+            or self.tuning_requested
+            or self.tuner_state == 2
+        ):
             self.ptt_wanted = None
             if (self.tuning_requested or self.tuner_state == 2) and hasattr(
                 self.channel, "sock"

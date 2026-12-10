@@ -19,6 +19,7 @@ HEADER = struct.Struct("<IHHII")
 RATE = 48000
 FT8_RATE = 12000
 FT8_TX_BUFFER_MS = 300
+VOICE_TX_BUFFER_MS = 150
 STREAM_RECOVERY_SECONDS = 90
 STREAM_RETRY_SECONDS = (2, 4, 8)
 MODEL = "Network radio"
@@ -266,6 +267,7 @@ def listen(
     take_tx=lambda: None,
     on_audio_gap=lambda: None,
     connect_deadline=None,
+    voice_control=None,
 ):
     if model == "TS-890S":
         from kenwood import listen as listen_kenwood
@@ -289,6 +291,7 @@ def listen(
             take_tx,
             on_audio_gap,
             connect_deadline,
+            voice_control,
         )
     if model != "Auto (Icom)" and model not in PROFILES:
         raise RadioError("Choose a supported network radio")
@@ -320,7 +323,7 @@ def listen(
         local_address = control.sock.getsockname()[0]
         network_check_at = time.monotonic() + 0.5
         cat_sock, audio_sock = bind(), bind()
-        cat = audio = civ = pacer = None
+        cat = audio = civ = pacer = voice = None
         audio_tx_seq = 0
         request_id = randbits(16)
         token = b"\0" * 4
@@ -424,6 +427,10 @@ def listen(
                         civ and (civ.tuning_requested or civ.tuner_state == 2)
                     ):
                         deadline = now + 10
+                if voice:
+                    voice.tick(now)
+                    if voice.phase != "idle":
+                        deadline = now + 10
                 if civ:
                     civ.tick(now)
                     if (civ.started_at is None and now - civ.created > 8) or (
@@ -452,9 +459,11 @@ def listen(
                     body[16:32] = identity
                     body[48 : 48 + len(name)] = name
                     body[80:96] = user
-                    # Mono signed 16-bit PCM; TX is negotiated only for FT8-capable transmitters.
+                    # Mono signed 16-bit PCM; voice retains the normal RX rate.
                     can_tx = (
-                        tx_enabled and profile["transmit"] and "tx_source" in profile
+                        (tx_enabled or voice_control is not None)
+                        and profile["transmit"]
+                        and "tx_source" in profile
                     )
                     body[96:100] = bytes((1, int(can_tx), 4, 4 if can_tx else 0))
                     struct.pack_into(
@@ -465,7 +474,15 @@ def listen(
                         stream_rate if can_tx else 0,
                         cat_sock.getsockname()[1],
                         audio_sock.getsockname()[1],
-                        FT8_TX_BUFFER_MS if can_tx else 0,
+                        (
+                            (
+                                VOICE_TX_BUFFER_MS
+                                if voice_control is not None
+                                else FT8_TX_BUFFER_MS
+                            )
+                            if can_tx
+                            else 0
+                        ),
                     )
                     body[120] = 1
                     control.send(0, body=body, tracked=True)
@@ -478,7 +495,13 @@ def listen(
                     phase_retry = now + 0.8
                     phase_attempts = 0
                     deadline = now + 8
-                for key, _ in selector.select(0.01):
+                wait = 0.01
+                if voice and (
+                    voice.phase == "tx"
+                    or (voice.phase == "draining" and voice.drain_until is None)
+                ):
+                    wait = min(wait, max(0, voice.next_audio - time.monotonic()))
+                for key, _ in selector.select(wait):
                     channel = key.data
                     for kind, data in channel.drain(budget=0.003):
                         size = len(data)
@@ -642,6 +665,7 @@ def listen(
                                         profile,
                                         tx_enabled,
                                         wake_on_connect=True,
+                                        voice_enabled=voice_control is not None,
                                     )
                                     if civ.tx_enabled:
                                         from ft8tx import Pacer
@@ -660,21 +684,45 @@ def listen(
                                                 audio.history.popitem(last=False)
                                             audio_tx_seq = (audio_tx_seq + 1) & 65535
 
-                                        pacer = Pacer(
-                                            take_tx,
-                                            civ.ptt,
-                                            send_pcm,
-                                            civ.tx_ready,
-                                            lambda: civ.ptt_state,
-                                            lambda value: on_state("tx_status", value),
-                                            rate=stream_rate,
-                                            packet_ms=20,
-                                            drain_seconds=(FT8_TX_BUFFER_MS + 50)
-                                            / 1000,
-                                            protection=civ.protection.check,
-                                            off_confirmed=lambda: not civ.ptt_state
-                                            and not civ.ptt_pending,
-                                        )
+                                        if voice_control is not None:
+                                            from voice import Pacer as VoicePacer
+
+                                            voice = VoicePacer(
+                                                voice_control,
+                                                civ.prepare_voice,
+                                                civ.release_voice,
+                                                civ.ptt,
+                                                send_pcm,
+                                                lambda: civ.tx_ready(civ.frequency),
+                                                lambda: civ.ptt_state
+                                                and not civ.ptt_pending,
+                                                lambda: not civ.ptt_state
+                                                and not civ.ptt_pending,
+                                                civ.voice_restored,
+                                                civ.voice_eligible,
+                                                civ.protection.check,
+                                                civ.protection.trip,
+                                                on_state,
+                                                rate=stream_rate,
+                                            )
+                                        else:
+                                            pacer = Pacer(
+                                                take_tx,
+                                                civ.ptt,
+                                                send_pcm,
+                                                civ.tx_ready,
+                                                lambda: civ.ptt_state,
+                                                lambda value: on_state(
+                                                    "tx_status", value
+                                                ),
+                                                rate=stream_rate,
+                                                packet_ms=20,
+                                                drain_seconds=(FT8_TX_BUFFER_MS + 50)
+                                                / 1000,
+                                                protection=civ.protection.check,
+                                                off_confirmed=lambda: not civ.ptt_state
+                                                and not civ.ptt_pending,
+                                            )
         finally:
             ending = sys.exc_info()[1]
             if ending is not None:
@@ -692,6 +740,9 @@ def listen(
             if pacer:
                 with suppress(OSError):
                     pacer.close(reason)
+            if voice:
+                with suppress(OSError):
+                    voice.close()
             if civ:
                 with suppress(OSError):
                     civ.close()

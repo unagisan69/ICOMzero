@@ -22,6 +22,7 @@ class StreamNegotiation(unittest.TestCase):
         audio_gap=False,
         drop_capabilities=False,
         standby=False,
+        voice=False,
     ):
         stop = threading.Event()
         errors, statuses, frames, state, requests = [], [], [], {}, []
@@ -46,6 +47,7 @@ class StreamNegotiation(unittest.TestCase):
         repaired = set()
         power_on_at = []
         resumed_queries = []
+        keyed = []
 
         def reply(sock, address, local, kind, body=b""):
             seq = seqs[sock]
@@ -125,12 +127,13 @@ class StreamNegotiation(unittest.TestCase):
                                 requests.append(data[22:24])
                                 self.assertEqual(
                                     struct.unpack_from(">I", data, 132)[0],
-                                    300 if tx_enabled else 0,
+                                    150 if voice else (300 if tx_enabled else 0),
                                 )
                                 rates = struct.unpack_from(">II", data, 116)
                                 expected = 12000 if tx_enabled else 48000
                                 self.assertEqual(
-                                    rates, (expected, expected if tx_enabled else 0)
+                                    rates,
+                                    (expected, expected if tx_enabled or voice else 0),
                                 )
                                 body = bytearray(64)
                                 if len(requests) <= refusals:
@@ -163,6 +166,8 @@ class StreamNegotiation(unittest.TestCase):
                                 if suspended:
                                     continue
                                 cmd = data[25:-1]
+                                if cmd == b"\x1c\x00\x01":
+                                    keyed.append(cmd)
                                 if standby:
                                     if cmd == b"\x18\x01":
                                         power_on_at.append(time.monotonic())
@@ -244,6 +249,7 @@ class StreamNegotiation(unittest.TestCase):
                 lambda v: state.update(frequency=v),
                 on_state=state.__setitem__,
                 tx_enabled=tx_enabled,
+                voice_control=__import__("voice").Control() if voice else None,
                 on_audio_gap=lambda: audio_events.append("gap"),
             )
         finally:
@@ -263,6 +269,8 @@ class StreamNegotiation(unittest.TestCase):
             audio_idles, [], "Audio transport injected tracked empty packets"
         )
         self.assertEqual(state.get("frequency"), 7074000)
+        if voice:
+            self.assertEqual(keyed, [], "Connecting Radio must never key PTT")
         if standby:
             self.assertEqual(len(power_on_at), 1)
             self.assertTrue(resumed_queries)
@@ -304,6 +312,9 @@ class StreamNegotiation(unittest.TestCase):
 
     def test_standby_receiver_wakes_and_resumes_after_boot_pause(self):
         self.run_radio(0, standby=True)
+
+    def test_radio_voice_negotiates_full_rate_without_keying(self):
+        self.run_radio(0, voice=True)
 
     def test_old_session_can_refuse_more_than_four_times_then_release(self):
         from unittest.mock import patch
