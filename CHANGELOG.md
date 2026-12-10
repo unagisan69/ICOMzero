@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.21.0 — 2026-12-09
+
+- Add Radio-only microphone PTT: hold P on Cardputer or uConsole, or hold the native desktop Talk button. Cardputer uses its built-in capture device; uConsole requires a USB microphone and never falls back to a speaker monitor. Mic level is adjustable and saved.
+- Wait for live mic frames, confirmed LAN audio settings and PTT readback before sending voice. Keep normal Radio mode and waterfall, and restore previous input/DATA/offset settings after confirmed RX. Use paced 10 ms PCM packets and drain normal-release audio; emergency stop, focus loss and faults unkey immediately.
+- Stop on mic loss, audio stalls, expired UI/key leases, excessive SWR/ALC or the three-minute TX limit. Voice allows normal speech ALC below the redline; FT8 protection remains unchanged.
+- Move uConsole icon navigation to a vertical left sidebar. Keep Ctrl+1–4/Ctrl+Tab navigation and the FT8 armed/TX indicator.
+- Validate missing-mic behavior on uConsole and built-in capture on Cardputer. Live USB microphone/RF voice testing remains pending.
+
 ## 0.20.4 — 2026-12-09
 
 - Retry a missing Icom PTT-on confirmation only within a bounded initial key-up window. Stop retries on confirmation, PTT-off/cancel, faults, tuning or expiry; never replay key-up from repair history or reset RF protection on retry. Prioritize PTT and meter readbacks over background polling while confirmation is pending. Include attempt counts in private fault diagnostics.

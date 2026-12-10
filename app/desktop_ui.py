@@ -161,6 +161,7 @@ class DesktopApp:
         self.toast_until = 0
         self.last_tune = 0
         self.held = {}
+        self.ptt_inputs = set()
         self.releases = {}
         self.refreshing = False
         self.last_tick_error = None
@@ -332,12 +333,20 @@ class DesktopApp:
         self.style.layout("Pages.TNotebook", [("Notebook.client", {"sticky": "nswe"})])
         self.style.layout("Pages.TNotebook.Tab", [])
         self.style.configure("Pages.TNotebook.Tab", padding=0, borderwidth=0)
-        self.nav = ttk.Frame(self.root, padding=(16, 2))
-        self.nav.pack(fill="x", pady=(0, 7))
+        self.workspace = ttk.Frame(self.root)
+        self.workspace.pack(fill="both", expand=True)
+        self.nav = ttk.Frame(self.workspace, padding=(12, 8))
+        self.nav.pack(side="left", fill="y")
+        ttk.Label(
+            self.nav,
+            text="WORKSPACE",
+            style="Muted.TLabel",
+            font=("DejaVu Sans", 9, "bold"),
+        ).pack(anchor="w", padx=8, pady=(0, 12))
         self.nav_items = {}
         self.ft8_alert = False
-        self.tabs = ttk.Notebook(self.root, style="Pages.TNotebook")
-        self.tabs.pack(fill="both", expand=True, padx=12)
+        self.tabs = ttk.Notebook(self.workspace, style="Pages.TNotebook")
+        self.tabs.pack(side="left", fill="both", expand=True, padx=(0, 12))
         self.frames = {}
         for key, title in (
             ("radio", "Radio"),
@@ -357,7 +366,7 @@ class DesktopApp:
                 takefocus=True,
                 cursor="hand2",
             )
-            item.pack(side="left", padx=(0, 8))
+            item.pack(fill="x", pady=(0, 9))
             item.tab_key = key
             item.bind(
                 "<Button-1>", lambda _, key=key: self.tabs.select(self.frames[key])
@@ -453,6 +462,8 @@ class DesktopApp:
 
     def tab_changed(self, _=None):
         view = self.current()
+        if view != "radio":
+            self.voice_release(immediate=True)
         self.refresh_tabs()
         self.safe(lambda: self.sessions.select_view(view))
         {
@@ -565,6 +576,7 @@ class DesktopApp:
             self.draw_tab(key)
 
     def connect(self, mode):
+        self.voice_release(immediate=True)
         if self.sessions.mode == mode and self.sessions.rx and self.sessions.rx.busy():
             self.sessions.switch(None)
         else:
@@ -634,6 +646,33 @@ class DesktopApp:
         )
         audio = ttk.Frame(frame)
         audio.pack(side="bottom", fill="x", pady=(6, 0))
+        talk = ttk.Frame(frame)
+        talk.pack(side="bottom", fill="x", pady=(7, 0))
+        self.ptt_button = self.button(
+            talk, "● Hold P · Talk", lambda: None, style="Accent.TButton"
+        )
+        self.ptt_button.pack(side="left")
+        self.ptt_button.bind(
+            "<ButtonPress-1>", lambda _: self.safe(lambda: self.voice_press("pointer"))
+        )
+        self.ptt_button.bind(
+            "<ButtonRelease-1>", lambda _: self.voice_release("pointer")
+        )
+        self.voice_label = self.label(
+            talk, "USB microphone required", style="Muted.TLabel"
+        )
+        self.voice_label.pack(side="left", padx=12)
+        self.mic_level = tk.DoubleVar(value=self.store.read().get("voice_level", 50))
+        ttk.Scale(
+            talk,
+            from_=0,
+            to=100,
+            variable=self.mic_level,
+            length=110,
+            command=lambda _: self.set_mic_level(),
+        ).pack(side="right")
+        self.label(talk, "Mic", style="Muted.TLabel").pack(side="right", padx=6)
+        self.mic_save = None
         self.radio_panes = ttk.Panedwindow(frame, orient="vertical")
         self.radio_panes.pack(fill="both", expand=True)
         self.scope_frame = ttk.Frame(self.radio_panes, height=200)
@@ -709,12 +748,59 @@ class DesktopApp:
         self.audio_level.pack(side="left", padx=10)
         self.audio_save = None
 
+    def set_mic_level(self):
+        level = int(self.mic_level.get())
+        if self.sessions.mode == "radio" and self.sessions.rx:
+            self.sessions.rx.voice.level = level
+        if self.mic_save:
+            self.root.after_cancel(self.mic_save)
+        self.mic_save = self.root.after(
+            350, lambda: self.store.preference("voice_level", level)
+        )
+
+    def voice_press(self, source):
+        rx = self.sessions.rx
+        if (
+            self.current() != "radio"
+            or self.sessions.mode != "radio"
+            or not rx
+            or not rx.busy()
+        ):
+            raise ValueError("Connect Radio before using PTT")
+        if not rx.radio_state.get("profile", DEFAULT_PROFILE).get("transmit"):
+            raise ValueError("This radio is receive-only")
+        if rx.radio_state.get("mode") not in (0, 1, 2, 5):
+            raise ValueError("Choose LSB, USB, AM or FM for voice PTT")
+        rx.voice.level = int(self.mic_level.get())
+        if rx.press_voice():
+            self.ptt_inputs.add(source)
+
+    def voice_release(self, source=None, immediate=False):
+        if not hasattr(self, "ptt_inputs"):
+            self.ptt_inputs = set()
+        if source is None:
+            self.ptt_inputs.clear()
+        else:
+            self.ptt_inputs.discard(source)
+        sessions = getattr(self, "sessions", None)
+        if (
+            not self.ptt_inputs
+            and sessions
+            and sessions.mode == "radio"
+            and sessions.rx
+        ):
+            voice = getattr(sessions.rx, "voice", None)
+            if voice:
+                voice.cancel() if immediate else voice.release()
+
     def radio_command(self, action):
+        self.voice_release(immediate=True)
         if self.sessions.mode != "radio" or not self.sessions.rx:
             raise ValueError("Connect Radio first")
         self.sessions.rx.command(action)
 
     def set_mode(self):
+        self.voice_release(immediate=True)
         modes = {
             "LSB": 0,
             "USB": 1,
@@ -738,6 +824,7 @@ class DesktopApp:
             self.sessions.rx.step = value
 
     def change_radio_band(self):
+        self.voice_release(immediate=True)
         rx = self.sessions.rx
         if self.sessions.mode != "radio" or not rx:
             raise ValueError("Connect Radio first")
@@ -749,6 +836,7 @@ class DesktopApp:
         self.sessions.set_band(hz)
 
     def tune(self, direction):
+        self.voice_release(immediate=True)
         if (
             self.sessions.mode == "radio"
             and self.sessions.rx
@@ -1812,6 +1900,35 @@ class DesktopApp:
             s = self.sessions
             s.tick()
             rx = s.rx
+            if self.ptt_inputs:
+                if self.current() == "radio" and s.mode == "radio" and rx:
+                    rx.voice.heartbeat()
+                else:
+                    self.voice_release()
+            voice = rx.voice if rx and s.mode == "radio" else None
+            voice_ui = (
+                voice.status if voice else "USB microphone required",
+                bool(voice and voice.state == "tx"),
+                bool(
+                    rx
+                    and s.mode == "radio"
+                    and not s.switching
+                    and rx.busy()
+                    and rx.radio_state.get("profile", DEFAULT_PROFILE).get("transmit")
+                ),
+            )
+            if voice_ui != getattr(self, "last_voice_ui", None):
+                self.voice_label.configure(
+                    text=voice_ui[0], foreground=RED if voice_ui[1] else MUTED
+                )
+                self.ptt_button.configure(
+                    text=(
+                        "● Transmitting · release" if voice_ui[1] else "● Hold P · Talk"
+                    ),
+                    style="Danger.TButton" if voice_ui[1] else "Accent.TButton",
+                    state="normal" if voice_ui[2] else "disabled",
+                )
+                self.last_voice_ui = voice_ui
             self.refresh_tabs()
             if s.switching:
                 label = "Switching radio session…"
@@ -1991,6 +2108,7 @@ class DesktopApp:
         if self.closing:
             return
         if not self.focus_path():
+            self.voice_release(immediate=True)
             for callback in self.releases.values():
                 self.root.after_cancel(callback)
             self.releases.clear()
@@ -2003,7 +2121,9 @@ class DesktopApp:
 
         def finish():
             self.releases.pop(identity, None)
-            self.held.pop(identity, None)
+            kind = self.held.pop(identity, None)
+            if kind == "ptt":
+                self.voice_release("keyboard")
 
         self.releases[identity] = self.root.after(12, finish)
 
@@ -2086,6 +2206,18 @@ class DesktopApp:
             return "break"
         if view != "radio":
             return None
+        if event.keysym.lower() == "p" and not control:
+            self.held[identity] = "ptt"
+            if not repeated:
+                self.safe(lambda: self.voice_press("keyboard"))
+            return "break"
+        if (
+            event.keysym == "Return"
+            and self.sessions.rx
+            and self.sessions.rx.radio_state.get("tx_fault")
+        ):
+            self.safe(lambda: self.sessions.rx.command("clear_fault"))
+            return "break"
         if control and event.keysym in ("Up", "Down"):
             if not repeated:
                 self.change_zoom(1 if event.keysym == "Up" else -1)
@@ -2143,6 +2275,7 @@ class DesktopApp:
         return None
 
     def close(self):
+        self.voice_release(immediate=True)
         if self.closing:
             return
         self.closing = True

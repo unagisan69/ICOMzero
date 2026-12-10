@@ -169,7 +169,8 @@ QRZ API access may require a subscription. A local save notification does not me
 
 | Key | Action |
 | --- | --- |
-| **Enter** | Start / stop listening |
+| **Enter** | Start / stop listening; clear a TX warning |
+| **Hold P** | Microphone PTT in Radio (built-in mic on Cardputer; USB mic on uConsole) |
 | **Z / C** | Tune down / up; hold to repeat |
 | **B** | Choose band |
 | **S** | Radio settings: band, step, mode, CW decoder and tone |
@@ -217,6 +218,8 @@ bc1qfza9fgyrp7pe8kule4g690mhz7gavat8chqdu5
 ```
 
 Thank you for supporting the project!
+
+Voice PTT is available only in **Radio**. Hold **P**, wait for TX, then speak; release to receive. uConsole also has a hold-to-talk button and vertical icon navigation. Its USB microphone must be connected before PTT can key. Live USB-mic/RF validation remains pending.
 
 ## Guides & project
 

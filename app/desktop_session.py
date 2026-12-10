@@ -74,6 +74,7 @@ class Sessions:
                 return
             rx = self.make_receiver()
             if mode == "radio":
+                rx.voice_enabled = True
                 cw = self.make_cw(rate=self.app["RATE"])
                 rx.audio_observer = cw.feed
                 rx.audio_gap_observer = cw.discontinuity
