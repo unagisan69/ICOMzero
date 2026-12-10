@@ -57,6 +57,28 @@ class DesktopSpectrum(unittest.TestCase):
 
 
 class DesktopNotificationTests(unittest.TestCase):
+    def test_update_status_is_visible_without_switching_or_stopping_radio(self):
+        ui = DesktopApp.__new__(DesktopApp)
+        ui.app = {"VERSION": "0.20.4"}
+        ui.version_button = Mock()
+        ui.update = SimpleNamespace(
+            state="available", updater=SimpleNamespace(release=("0.20.5",))
+        )
+        ui.sessions = Mock()
+        ui.tabs, ui.settings_tabs = Mock(), Mock()
+        ui.frames = {"settings": object()}
+        ui.refresh_update_status()
+        self.assertIn("0.20.5", ui.version_button.configure.call_args.kwargs["text"])
+        ui.tabs.select.assert_not_called()
+        ui.sessions.stop_tx.assert_not_called()
+        ui.show_updates()
+        ui.tabs.select.assert_called_once_with(ui.frames["settings"])
+        ui.settings_tabs.select.assert_called_once_with(2)
+        ui.sessions.stop_tx.assert_not_called()
+        ui.update.state = "offline"
+        ui.refresh_update_status()
+        self.assertIn("unavailable", ui.version_button.configure.call_args.kwargs["text"])
+
     def test_notifications_run_off_thread_and_deduplicate_errors(self):
         called = threading.Event()
 

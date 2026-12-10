@@ -135,6 +135,7 @@ def record_fault(receiver, reason, job=None):
             ),
             "ptt": state.get("ptt"),
             "ptt_pending": state.get("ptt_pending"),
+            "ptt_on_attempts": state.get("ptt_on_attempts"),
             "tuner": state.get("tuner"),
         }
         current = job if job is not None else receiver.tx_current

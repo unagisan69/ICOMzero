@@ -302,9 +302,12 @@ class DesktopApp:
         ttk.Label(self.header, text="ICOMzero", font=("DejaVu Sans", 17, "bold")).pack(
             side="left"
         )
-        ttk.Label(self.header, text="  " + app["VERSION"], style="Muted.TLabel").pack(
-            side="left"
+        self.version_button = ttk.Button(
+            self.header,
+            text=app["VERSION"] + " · Updates",
+            command=self.show_updates,
         )
+        self.version_button.pack(side="left", padx=12)
         self.global_stop = ttk.Button(
             self.header,
             text="■ Stop TX",
@@ -385,6 +388,32 @@ class DesktopApp:
         )
         for child in widget.winfo_children():
             self.decorate(child)
+
+    def show_updates(self):
+        self.tabs.select(self.frames["settings"])
+        self.settings_tabs.select(2)
+
+    def refresh_update_status(self):
+        state = self.update.state
+        release = self.update.updater.release
+        text = {
+            "checking": "Checking updates…",
+            "current": "Up to date",
+            "offline": "Update check unavailable",
+            "error": "Update check failed",
+            "available": "Update " + (release[0] if release else "available"),
+            "downloading": "Downloading update…",
+            "ready": "Update ready to install",
+            "installing": "Installing update…",
+            "done": "Restart to update",
+        }.get(state, "Updates")
+        badge = (
+            self.app["VERSION"] + " · " + text,
+            "Accent.TButton" if state in ("available", "ready", "done") else "TButton",
+        )
+        if badge != getattr(self, "update_badge", None):
+            self.version_button.configure(text=badge[0], style=badge[1])
+            self.update_badge = badge
 
     def label(self, parent, text, **kwargs):
         return self.ttk.Label(parent, text=text, **kwargs)
@@ -1919,6 +1948,7 @@ class DesktopApp:
             if getattr(self, "provider_result", None) is not None:
                 self.provider_status.configure(text=self.provider_result)
             state = self.update.state
+            self.refresh_update_status()
             self.update_label.configure(
                 text="Update: "
                 + state

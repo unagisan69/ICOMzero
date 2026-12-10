@@ -119,6 +119,8 @@ ICOMzero checks chrony's current **System time** correction, reference age and e
 
 ## Updates
 
+ICOMzero checks GitHub Releases when opened, unless **Check for updates at launch** is disabled. The status beside the app version shows checking, up-to-date, available-update or unavailable-check results. Click it to open **Logging & updates** without stopping the current radio session. Download progress and installation controls are shown there; disconnect before installing.
+
 Use **Settings → Logging & updates → Check for updates**. The desktop updater selects the **icomzero-desktop** asset and verifies SHA-256; the Cardputer updater continues to select its own asset. The desktop installer also checks the package’s platform marker before installation. Settings and logs are preserved. Fully close/reopen the app after an update.
 
 ## Build on ARM64 Debian

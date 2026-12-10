@@ -145,6 +145,8 @@ class Civ:
         self.ptt_pending = False
         self.ptt_expected = None
         self.ptt_query_at = 0
+        self.ptt_retry_at = self.ptt_retry_until = 0
+        self.ptt_on_attempts = 0
         self.tx_poll = 0
         self.meter_poll = 0
         self.meter_index = 0
@@ -198,6 +200,8 @@ class Civ:
             # PTT preempts tuning and polls but shares the radio's command pace.
             # An off request replaces an on request that has not been sent yet.
             self.ptt_wanted = bool(enabled)
+            if not enabled:
+                self.ptt_retry_until = 0
 
     def tx_ready(self, dial):
         return (
@@ -338,7 +342,10 @@ class Civ:
                 if now >= self.tx_poll:
                     self.schedule(b"\x1c\x00")
                     if not (
-                        self.ptt_state or self.tuning_requested or self.tuner_state == 2
+                        self.ptt_state
+                        or self.ptt_pending
+                        or self.tuning_requested
+                        or self.tuner_state == 2
                     ):
                         self.schedule(self.tx_source)
                         self.schedule(b"\x1a\x06")
@@ -348,7 +355,11 @@ class Civ:
                     self.tx_poll = now + (
                         0.15
                         if self.preparing and not self.prepared
-                        else (2 if self.ptt_state or self.tuning_requested else 0.5)
+                        else (
+                            2
+                            if self.ptt_state or self.ptt_pending or self.tuning_requested
+                            else 0.5
+                        )
                     )
                 if (
                     self.ptt_state
@@ -514,7 +525,11 @@ class Civ:
                         self.schedule(b"\x1c\x01\x02", urgent=True)
             if self.tune_target is not None and now >= self.tune_until:
                 self.tune_target = None
-            if now >= self.next_poll and self.tune_target is None:
+            if (
+                now >= self.next_poll
+                and self.tune_target is None
+                and not (self.tx_enabled and self.ptt_pending)
+            ):
                 queries = [b"\x03", b"\x04"]
                 if self.profile["nr"]:
                     queries.append(b"\x16\x40")
@@ -527,6 +542,7 @@ class Civ:
                 )
             if (
                 self.profile["scope_bins"]
+                and not (self.tx_enabled and self.ptt_pending)
                 and now >= self.next_scope
                 and now - self.last_scope > 2
             ):
@@ -545,11 +561,34 @@ class Civ:
             self.on_state("ptt_pending", True)
             if enabled:
                 self.on_state("ptt_on_sent_at", time.monotonic())
+                self.ptt_on_attempts = 1
+                self.ptt_retry_at = now + 0.18
+                self.ptt_retry_until = now + 0.4
+                self.on_state("ptt_on_attempts", self.ptt_on_attempts)
                 self.protection.begin()
                 self.meter_poll = 0
                 self.meter_index = 0
                 # Never replay an expired PTT-on in response to a late repair.
                 self.channel.history.pop((self.channel.seq - 1) & 0xFFFF, None)
+            self.schedule(b"\x1c\x00", urgent=True)
+            self.next_command = now + 0.025
+            return
+        if (
+            self.ptt_pending
+            and self.ptt_expected is True
+            and self.ptt_retry_at <= now < self.ptt_retry_until
+            and self.tx_ready(self.frequency)
+        ):
+            # A lost key-up datagram cannot be repaired later: late PTT-on
+            # replay is deliberately excluded from transport history. Retry
+            # only during the existing initial confirmation window. Pacer
+            # cancellation/PTT-off clears this window before the next tick.
+            self.send(b"\x1c\x00\x01")
+            self.channel.history.pop((self.channel.seq - 1) & 0xFFFF, None)
+            self.ptt_on_attempts += 1
+            self.on_state("ptt_on_attempts", self.ptt_on_attempts)
+            self.on_state("ptt_last_retry_at", now)
+            self.ptt_retry_at = now + 0.18
             self.schedule(b"\x1c\x00", urgent=True)
             self.next_command = now + 0.025
             return
@@ -586,6 +625,15 @@ class Civ:
                     cmd
                     for cmd in self.pending
                     if not blocked or cmd not in self.prepare_writes
+                    if not (self.ptt_pending and self.open and not self.recovering)
+                    or cmd in (
+                        b"\x1c\x00",
+                        b"\x1c\x01",
+                        b"\x1c\x01\x00",
+                        b"\x15\x12",
+                        b"\x15\x13",
+                        b"\x15\x11",
+                    )
                 ),
                 None,
             )
@@ -686,6 +734,7 @@ class Civ:
                     self.tune_seen_active = True
                 if self.ptt_expected is None or self.ptt_state == self.ptt_expected:
                     self.ptt_pending = False
+                    self.ptt_retry_until = 0
                 elif self.ptt_pending:
                     self.ptt_query_at = 0
                 if (
