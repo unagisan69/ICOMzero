@@ -194,11 +194,15 @@ class DesktopApp:
             background=CARD,
             foreground=TEXT,
             padding=4,
+            selectbackground=GREEN,
+            selectforeground=BG,
         )
         self.style.map(
             "TCombobox",
             fieldbackground=[("readonly", CARD)],
             foreground=[("readonly", TEXT)],
+            selectbackground=[("readonly", GREEN)],
+            selectforeground=[("readonly", BG)],
         )
         self.style.configure("TNotebook", background=BG, borderwidth=0)
         self.style.configure(
@@ -217,6 +221,11 @@ class DesktopApp:
             rowheight=21,
             font=("DejaVu Sans", 10),
             borderwidth=0,
+            bordercolor=PANEL,
+            lightcolor=PANEL,
+            darkcolor=PANEL,
+            focuscolor="#29414c",
+            relief="flat",
         )
         self.style.configure(
             "Treeview.Heading",
@@ -298,6 +307,9 @@ class DesktopApp:
         )
         self.root.option_add("*TCombobox*Listbox.background", CARD)
         self.root.option_add("*TCombobox*Listbox.foreground", TEXT)
+        self.root.option_add("*TCombobox*Listbox.selectBackground", GREEN)
+        self.root.option_add("*TCombobox*Listbox.selectForeground", BG)
+        self.root.option_add("*TCombobox*Listbox.selectBorderWidth", 0)
         self.header = ttk.Frame(self.root, padding=(16, 10))
         self.header.pack(fill="x")
         ttk.Label(self.header, text="ICOMzero", font=("DejaVu Sans", 17, "bold")).pack(
@@ -337,12 +349,6 @@ class DesktopApp:
         self.workspace.pack(fill="both", expand=True)
         self.nav = ttk.Frame(self.workspace, padding=(12, 8))
         self.nav.pack(side="left", fill="y")
-        ttk.Label(
-            self.nav,
-            text="WORKSPACE",
-            style="Muted.TLabel",
-            font=("DejaVu Sans", 9, "bold"),
-        ).pack(anchor="w", padx=8, pady=(0, 12))
         self.nav_items = {}
         self.ft8_alert = False
         self.tabs = ttk.Notebook(self.workspace, style="Pages.TNotebook")
@@ -939,9 +945,6 @@ class DesktopApp:
             self.button(bar, label, lambda action=action: self.ft8_action(action)).pack(
                 side="left", padx=3
             )
-        self.button(bar, "Stop TX", self.sessions.stop_tx, style="Danger.TButton").pack(
-            side="right"
-        )
         self.ft8_info = self.label(
             frame,
             "Connect to receive. Antenna tuning may briefly transmit after band selection.",
