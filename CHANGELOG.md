@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.4 — 2026-12-09
+
+- Retry a missing Icom PTT-on confirmation only within a bounded initial key-up window. Stop retries on confirmation, PTT-off/cancel, faults, tuning or expiry; never replay key-up from repair history or reset RF protection on retry. Prioritize PTT and meter readbacks over background polling while confirmation is pending. Include attempt counts in private fault diagnostics.
+- Show desktop launch update-check results beside the app version, including unavailable checks and available downloads. Open Logging & updates directly from that status without interrupting the radio session.
+- Include the DATA-mode setup repair from 0.20.3 in both platform packages.
+
 ## 0.20.3 — 2026-12-08
 
 - Repair FT8 TX setup from current radio readbacks while receiving. Band/mode changes or lost setup writes no longer leave DATA mode disabled permanently after an earlier successful setup.
