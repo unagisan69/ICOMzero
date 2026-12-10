@@ -7,6 +7,7 @@
 - Stop on mic loss, audio stalls, expired UI/key leases, excessive SWR/ALC or the three-minute TX limit. Voice allows normal speech ALC below the redline; FT8 protection remains unchanged.
 - Move uConsole icon navigation to an unlabeled vertical left sidebar. Improve dropdown selection contrast, darken decode-table borders and remove the duplicate FT8 Stop TX button; keep the global Stop TX control, Ctrl+1–4/Ctrl+Tab navigation and the FT8 armed/TX indicator.
 - Validate missing-mic behavior on uConsole and built-in capture on Cardputer. Live USB microphone/RF voice testing remains pending.
+- Open the uConsole desktop window maximized on every launch.
 
 ## 0.20.4 — 2026-12-09
 

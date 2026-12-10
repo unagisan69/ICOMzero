@@ -137,6 +137,8 @@ class DesktopApp:
         self.root.minsize(900, 560)
         self.root.configure(bg=BG)
         self.root.attributes("-fullscreen", fullscreen)
+        if not fullscreen:
+            self.root.after_idle(self.maximize_window)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
         self.store = ProfileStore(app["CONFIG"])
         self.book = book or Logbook()
@@ -396,6 +398,12 @@ class DesktopApp:
         self.radio_canvas.focus_set()
         if self.store.read().get("check_updates", True):
             self.update.check(startup=True)
+
+    def maximize_window(self):
+        try:
+            self.root.attributes("-zoomed", True)
+        except self.tk.TclError:
+            self.root.state("zoomed")
 
     def decorate(self, widget):
         widget.bindtags(
