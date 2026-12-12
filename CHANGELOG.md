@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.5 — 2026-12-12
+
+- Snap spectrum/waterfall click tuning to the selected 100/500/1000 Hz step on uConsole. Activating CW decoding enables receive audio and clears mute on both platforms while preserving the selected volume.
+
 ## 0.23.4 — 2026-12-12
 
 - Retain timed-out exchanges with successfully transmitted R-reports/RRR for a bounded two-minute late-acknowledgment window. An addressed late RRR/RR73 can receive 73 and complete the old QSO while preserving and resuming the current peer. Log only after successful 73, never duplicate an existing QSO, and reject expired, other-band or unrelated acknowledgments. Operator/RF stops still stop all automatic TX.

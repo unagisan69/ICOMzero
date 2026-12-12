@@ -38,9 +38,25 @@ class DesktopSpectrum(unittest.TestCase):
         self.assertEqual(plot.image.getpixel((40, 1)), color)
         self.assertEqual(plot.image.getpixel((99, 1)), (8, 15, 32))
 
+    def test_cw_activation_restores_receive_audio_without_changing_volume(self):
+        ui = DesktopApp.__new__(DesktopApp)
+        rx = SimpleNamespace(play_audio=False, muted=True, volume=42)
+        ui.sessions = SimpleNamespace(rx=rx, mode="radio")
+        ui.cw_on = SimpleNamespace(get=lambda: True)
+        ui.cw_tone = SimpleNamespace(get=lambda: "Auto")
+        ui.muted = Mock()
+        ui.cw_frame = "cw"
+        ui.radio_panes = Mock()
+        ui.radio_panes.panes.return_value = ("cw",)
+        ui.cw_changed()
+        self.assertTrue(rx.play_audio)
+        self.assertFalse(rx.muted)
+        self.assertEqual(rx.volume, 42)
+        ui.muted.set.assert_called_once_with(False)
+
     def test_click_uses_visible_absolute_edges_and_ignores_labels_and_tx(self):
         ui = DesktopApp.__new__(DesktopApp)
-        rx = SimpleNamespace(busy=lambda: True, tune=Mock(), radio_state={})
+        rx = SimpleNamespace(busy=lambda: True, tune=Mock(), radio_state={}, step=1000)
         ui.sessions = SimpleNamespace(rx=rx, mode="radio", switching=False)
         ui.radio_canvas = Mock()
         ui.radio_canvas.winfo_width.return_value = 1032
@@ -48,7 +64,12 @@ class DesktopSpectrum(unittest.TestCase):
         ui.spectrum = SimpleNamespace(edges=(7000000, 7100000))
         ui.safe = lambda fn: fn()
         ui.click_spectrum(SimpleNamespace(x=516, y=180))
-        rx.tune.assert_called_once_with(7050050)
+        rx.tune.assert_called_once_with(7050000)
+        for step in (100, 500, 1000):
+            rx.step = step
+            ui.click_spectrum(SimpleNamespace(x=523, y=180))
+            expected = {100: 7050800, 500: 7051000, 1000: 7051000}[step]
+            rx.tune.assert_called_with(expected)
         rx.tune.reset_mock()
         ui.click_spectrum(SimpleNamespace(x=516, y=399))
         rx.radio_state["ptt"] = True

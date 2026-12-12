@@ -915,6 +915,11 @@ class DesktopApp:
             self.radio_panes.sashpos(0, max(150, self.radio_panes.winfo_height() // 2))
 
     def cw_changed(self):
+        rx = self.sessions.rx
+        if self.cw_on.get() and self.sessions.mode == "radio" and rx:
+            rx.play_audio = True
+            rx.muted = False
+            self.muted.set(False)
         panes = self.radio_panes.panes()
         if self.cw_on.get() and str(self.cw_frame) not in panes:
             self.radio_panes.add(self.cw_frame, weight=2)
@@ -1698,7 +1703,9 @@ class DesktopApp:
         if not (16 <= event.x < 16 + width and 8 <= event.y <= 100 + height):
             return
         start, end = self.spectrum.edges
-        hz = round(start + (event.x - 16) * (end - start) / (width - 1))
+        step = rx.step
+        target = start + (event.x - 16) * (end - start) / (width - 1)
+        hz = int((target + step / 2) // step) * step
         self.safe(lambda: rx.tune(hz))
         self.radio_canvas.focus_set()
 

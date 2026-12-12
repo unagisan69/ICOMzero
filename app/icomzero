@@ -717,6 +717,7 @@ def ui(lcd, keyboard):
             if mode != last_mode:
                 if mode in (3, 7):
                     cw_enabled = True
+                    rx.play_audio, rx.muted = True, False
                 last_mode = mode
             cw_active = rx.busy() and cw_enabled and not rx.radio_state.get("ptt") and rx.radio_state.get("tuner") != 2
             cw_decoder.configure(cw_active, (rx.session_revision, rx.frequency, mode), tone=cw_tone)
@@ -802,6 +803,8 @@ def ui(lcd, keyboard):
                             rx.command("mode", wanted)
                         elif radio_menu == 3:
                             cw_enabled = not cw_enabled
+                            if cw_enabled:
+                                rx.play_audio, rx.muted = True, False
                         elif radio_menu == 4:
                             tones = [None] + list(range(200, 2801, 100))
                             picker = SettingsScreens(display, keyboard, keys_ready, text_character, ProfileStore(CONFIG))
@@ -854,6 +857,8 @@ def ui(lcd, keyboard):
                     next_repeat = time.monotonic() + 0.35
                 elif key == 17:
                     cw_enabled = not cw_enabled
+                    if cw_enabled:
+                        rx.play_audio, rx.muted = True, False
                 elif key == 50:
                     rx.command("mode", 1 if rx.radio_state.get("mode") == 0 else 0)
                 elif key == 49:
