@@ -124,10 +124,13 @@ static float power_at(const ftx_waterfall_t *wf, int block, int sub, int q) {
 }
 static int estimate_snr(const monitor_t *mon, const ftx_candidate_t *cand, const ftx_message_t *msg) {
     const ftx_waterfall_t *wf=&mon->wf;
-    uint8_t tones[79]; ft8_encode(msg->payload,tones);
+    uint8_t tones[105];
+    bool ft4 = mon->wf.protocol == FTX_PROTOCOL_FT4;
+    int symbols = ft4 ? 105 : 79;
+    if (ft4) ft4_encode(msg->payload,tones); else ft8_encode(msg->payload,tones);
     double energy=0, noise_sum=0; int used=0;
     int limit=wf->num_bins*wf->freq_osr;
-    for(int k=0;k<79;k++) {
+    for(int k=ft4 ? 1 : 0;k<symbols-(ft4 ? 1 : 0);k++) {
         int block=cand->time_offset+k;
         if(block<0 || block>=wf->num_blocks) continue;
         int base=cand->freq_offset*wf->freq_osr+cand->freq_sub;
@@ -145,7 +148,7 @@ static int estimate_snr(const monitor_t *mon, const ftx_candidate_t *cand, const
         energy+=total-5*floor; noise_sum+=floor; used++;
     }
     if(!used || energy<=0 || noise_sum<=0) return -50;
-    float snr=10*log10f((float)(energy/noise_sum)*(6.25f/wf->freq_osr)/2500.0f);
+    float snr=10*log10f((float)(energy/noise_sum)*(1.0f/(mon->symbol_period*wf->freq_osr))/2500.0f);
     return (int)lroundf(fmaxf(-50,fminf(49,snr)));
 }
 
@@ -251,12 +254,12 @@ static void decode(const monitor_t* mon)
 
 int main(int argc, char **argv)
 {
-    (void)argv;
-    if (argc != 1) {
+    bool ft4 = argc == 2 && strcmp(argv[1], "FT4") == 0;
+    if (argc != 1 && !ft4) {
         fprintf(stderr, "Read mono 12 kHz signed 16-bit little-endian PCM from stdin\n");
         return 2;
     }
-    const int capacity = 180000;
+    const int capacity = ft4 ? 90000 : 180000;
     int16_t *pcm = malloc((size_t)capacity * sizeof(int16_t));
     float *signal = malloc((size_t)capacity * sizeof(float));
     if (!pcm || !signal) {
@@ -265,8 +268,8 @@ int main(int argc, char **argv)
         return 1;
     }
     int count = (int)fread(pcm, sizeof(int16_t), (size_t)capacity, stdin);
-    if (ferror(stdin) || count < 108000) {
-        fprintf(stderr, "Expected 9 to 15 seconds of PCM\n");
+    if (ferror(stdin) || count < (ft4 ? 72000 : 108000)) {
+        fprintf(stderr, "Expected a complete FT8 or FT4 PCM capture\n");
         free(pcm);
         free(signal);
         return 2;
@@ -276,7 +279,7 @@ int main(int argc, char **argv)
     free(pcm);
     monitor_config_t config = {
         .f_min = 100, .f_max = 3200, .sample_rate = 12000,
-        .time_osr = 2, .freq_osr = 2, .protocol = FTX_PROTOCOL_FT8
+        .time_osr = 2, .freq_osr = 2, .protocol = ft4 ? FTX_PROTOCOL_FT4 : FTX_PROTOCOL_FT8
     };
     monitor_t monitor;
     hashtable_init();

@@ -56,12 +56,12 @@ def normal_call(value):
     return value if re.search(r"[A-Z]", value) and re.search(r"[0-9]", value) else ""
 
 
-def worked_record(record):
+def worked_record(record, wanted_mode="FT8"):
     fields = {str(k).upper(): str(v or "").strip() for k, v in record.items()}
     mode = (fields.get("SUBMODE") or fields.get("MODE", "")).upper()
     call = normal_call(fields.get("CALL"))
     band = fields.get("BAND", "").lower()
-    if mode != "FT8" or not call or not re.fullmatch(r"[0-9.]+(?:m|cm|mm)", band):
+    if mode != wanted_mode or not call or not re.fullmatch(r"[0-9.]+(?:m|cm|mm)", band):
         return None
     return call, band
 
@@ -102,6 +102,11 @@ class WorkedHistory:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS sync_state (account TEXT PRIMARY KEY, cursor INTEGER NOT NULL, synced_at REAL)"
             )
+            # Earlier imports retained only FT8. Re-read provider history on
+            # the next explicit sync so old FT4 records are not skipped.
+            if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+                db.execute("UPDATE sync_state SET cursor=0, synced_at=NULL")
+                db.execute("PRAGMA user_version=1")
             for account, call, band in db.execute(
                 "SELECT account,call,band FROM worked"
             ):
@@ -121,12 +126,18 @@ class WorkedHistory:
             db.close()
 
     def apply(self, account, records, cursor=None, complete=False):
-        rows = [item for record in records if (item := worked_record(record))]
+        records = list(records)
+        rows = [
+            (account if mode == "FT8" else account + "|FT4", *item)
+            for mode in ("FT8", "FT4")
+            for record in records
+            if (item := worked_record(record, mode))
+        ]
         with self.lock:
             with self.db() as db:
                 db.executemany(
                     "INSERT OR IGNORE INTO worked VALUES (?,?,?)",
-                    [(account, call, band) for call, band in rows],
+                    rows,
                 )
                 if cursor is not None:
                     db.execute(
@@ -134,8 +145,8 @@ class WorkedHistory:
                         (account, cursor, time.time() if complete else None),
                     )
             changed = False
-            for call, band in rows:
-                bucket = self.cache[account, band]
+            for row_account, call, band in rows:
+                bucket = self.cache[row_account, band]
                 if call not in bucket:
                     bucket.add(call)
                     changed = True
@@ -193,7 +204,7 @@ class WorkedHistory:
             )
         )
         with self.lock:
-            key = self.revision, band, signature
+            key = self.revision, band, signature, settings.get("digital_mode", "FT8")
             if key != self.memo_key:
                 accounts = ["local:" + settings.get("callsign", "").upper()]
                 accounts += [
@@ -201,6 +212,8 @@ class WorkedHistory:
                     for service in ("wavelog", "qrz")
                     if settings.get(service + "_key")
                 ]
+                if settings.get("digital_mode", "FT8") == "FT4":
+                    accounts = [account + "|FT4" for account in accounts]
                 self.memo_calls = frozenset().union(
                     *(self.cache.get((account, band), ()) for account in accounts)
                 )
@@ -317,7 +330,7 @@ class WorkedHistory:
                     for (key, _), calls in self.cache.items()
                     if key == account
                 )
-            self.status = f"{service.title()}: {count} worked FT8 entries" + (
+            self.status = f"{service.title()}: {count} worked digital entries" + (
                 "" if complete else "…"
             )
             if complete:

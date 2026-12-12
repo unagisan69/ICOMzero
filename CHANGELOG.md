@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.23.1 — 2026-12-12
+
+- Send two unanswered own CQs in Auto CQ before hunting other CQs or ending on an empty band, in both FT8 and FT4. Answer a caller immediately if one replies earlier.
+- Give FT8 and FT4 separate uConsole sidebar tabs, with an armed/TX dot on the active protocol. Use Ctrl+1–5 and Ctrl+Tab for navigation. Protocol changes stop the previous digital session; Log and Settings remain non-interrupting.
+
+## 0.23.0 — 2026-12-12
+
+- Keep POTA Hunt armed and resume monitoring immediately after a successful QSO. Retain the rest/cooldown after unanswered attempts; never restart after an RF or clock fault.
+- Add FT4 reception and transmission on both platforms, with 7.5-second UTC periods, 5.04-second 4-GFSK audio, FT4 band defaults, manual exchanges, Auto CQ, Auto CQ POTA, POTA Hunt, caller queues and the same TX protection.
+- Add a dedicated FT4 Cardputer menu entry and an FT8/FT4 selector on uConsole. Switching protocols stops TX and rebuilds capture/sequence state. Log FT4 as MFSK/FT4 ADIF and separate worked contacts by band and mode.
+
+## 0.22.0 — 2026-12-12
+
+- Fix POTA Hunt ignoring an addressed RR73/RRR after its direct R-report. Send 73 in the next opposite period and save the QSO only after successful final transmission. Preserve an unknown received report as blank in ADIF and note the abbreviated exchange. Repeated acknowledgments get another 73 without duplicate logging.
+- Add Auto CQ POTA on Cardputer and uConsole: repeatedly send CQ POTA until stopped, work and queue addressed callers, then resume CQ POTA. Never hunt other stations’ CQs. Keep existing TX safety checks and private session journals.
+
 ## 0.21.0 — 2026-12-09
 
 - Add Radio-only microphone PTT: hold P on Cardputer or uConsole, or hold the native desktop Talk button. Cardputer uses its built-in capture device; uConsole requires a USB microphone and never falls back to a speaker monitor. Mic level is adjustable and saved.

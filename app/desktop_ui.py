@@ -1,5 +1,7 @@
 """Native desktop widgets and independent, persistent application tabs."""
 
+from digital import protocol
+
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -338,7 +340,7 @@ class DesktopApp:
         footer.pack(side="bottom", fill="x")
         self.notice = ttk.Label(
             footer,
-            text="Ctrl+1–4 tabs · Ctrl+Space stop TX · Ctrl+Q quit",
+            text="Ctrl+1–5 tabs · Ctrl+Space stop TX · Ctrl+Q quit",
             style="Muted.TLabel",
         )
         self.notice.pack(side="left")
@@ -359,6 +361,7 @@ class DesktopApp:
         for key, title in (
             ("radio", "Radio"),
             ("ft8", "FT8"),
+            ("ft4", "FT4"),
             ("log", "Log"),
             ("settings", "Settings"),
         ):
@@ -478,11 +481,19 @@ class DesktopApp:
         view = self.current()
         if view != "radio":
             self.voice_release(immediate=True)
-        self.refresh_tabs()
+        if view in ("ft8", "ft4"):
+            self.digital_panel.pack_forget()
+            self.digital_panel.pack(in_=self.frames[view], fill="both", expand=True)
+            if view.upper() != getattr(self.sessions, "digital_mode", "FT8"):
+                self.decode_tree.delete(*self.decode_tree.get_children())
+                self.decode_rows = {}
+                self.last_decodes = None
         self.safe(lambda: self.sessions.select_view(view))
+        self.refresh_tabs()
         {
             "radio": self.radio_canvas,
             "ft8": self.decode_tree,
+            "ft4": self.decode_tree,
             "log": self.log_tree,
             "settings": self.settings_tabs,
         }[view].focus_set()
@@ -495,7 +506,13 @@ class DesktopApp:
             canvas.hover = hover
         hover = getattr(canvas, "hover", False)
         selected = self.current() == key
-        render_key = (selected, hover, self.focus_path(), self.ft8_alert)
+        render_key = (
+            selected,
+            hover,
+            self.focus_path(),
+            self.ft8_alert,
+            getattr(self.sessions, "digital_mode", "FT8"),
+        )
         if getattr(canvas, "render_key", None) == render_key:
             return
         canvas.render_key = render_key
@@ -543,7 +560,7 @@ class DesktopApp:
         if key == "radio":
             canvas.create_oval(x - 6, y - 6, x + 6, y + 6, outline=color, width=2)
             canvas.create_oval(x - 2, y - 2, x + 2, y + 2, fill=color, outline="")
-        elif key == "ft8":
+        elif key in ("ft8", "ft4"):
             for dx, height in ((-6, 5), (-2, 10), (2, 7), (6, 12)):
                 canvas.create_line(
                     x + dx, y - height / 2, x + dx, y + height / 2, fill=color, width=2
@@ -564,14 +581,22 @@ class DesktopApp:
         canvas.create_text(
             42,
             21,
-            text={"radio": "Radio", "ft8": "FT8", "log": "Log", "settings": "Settings"}[
-                key
-            ],
+            text={
+                "radio": "Radio",
+                "ft8": "FT8",
+                "ft4": "FT4",
+                "log": "Log",
+                "settings": "Settings",
+            }[key],
             anchor="w",
             fill=color,
             font=("DejaVu Sans", 11, "bold" if selected else "normal"),
         )
-        if key == "ft8" and self.ft8_alert:
+        if (
+            key in ("ft8", "ft4")
+            and self.ft8_alert
+            and key.upper() == getattr(self.sessions, "digital_mode", "FT8")
+        ):
             canvas.create_oval(117, 17, 125, 25, fill="#ff656f", outline="")
 
     def refresh_tabs(self):
@@ -925,7 +950,8 @@ class DesktopApp:
 
     def build_ft8(self):
         tk, ttk = self.tk, self.ttk
-        frame = self.frames["ft8"]
+        self.digital_panel = frame = ttk.Frame(self.workspace)
+        frame.pack(in_=self.frames["ft8"], fill="both", expand=True)
         bar = ttk.Frame(frame)
         bar.pack(fill="x", pady=(0, 10))
         self.ft8_connect = self.button(
@@ -946,6 +972,7 @@ class DesktopApp:
         )
         for label, action in (
             ("Auto CQ", "auto_cq"),
+            ("Auto CQ POTA", "auto_cq_pota"),
             ("Call CQ", "cq"),
             ("POTA Hunt", "pota_hunt"),
             ("Tune antenna", "tune"),
@@ -1029,7 +1056,7 @@ class DesktopApp:
         if action == "reply" and message is None:
             raise ValueError("Select a received decode to reply")
         if (
-            action in ("auto_cq", "pota_hunt")
+            action in ("auto_cq", "auto_cq_pota", "pota_hunt")
             and self.sessions.station
             and self.sessions.station.auto_active
         ):
@@ -1066,7 +1093,10 @@ class DesktopApp:
         if not message:
             raise ValueError("Select a decode first")
         draft = contact_draft(
-            load_settings(),
+            {
+                **load_settings(),
+                "digital_mode": getattr(self.sessions, "digital_mode", "FT8"),
+            },
             self.sessions.decoder.snapshot()[0],
             message,
             self.sessions.dial,
@@ -1242,13 +1272,14 @@ class DesktopApp:
             date=now.strftime("%Y-%m-%d"),
             time=now.strftime("%H:%M:%S"),
             frequency="7.074",
-            mode="FT8",
+            mode=getattr(self.sessions, "digital_mode", "FT8"),
             sent="",
             received="",
             comment="",
         )
         if draft:
             initial.update(
+                mode=draft.get("mode", "FT8"),
                 call=draft["call"],
                 grid=draft.get("grid", ""),
                 frequency=f"{draft['dial']/1e6:g}",
@@ -1348,7 +1379,7 @@ class DesktopApp:
         logging = ttk.Frame(self.settings_tabs, padding=16)
         for child, title in (
             (radio, "Radio profiles"),
-            (station, "Station & FT8"),
+            (station, "Station & digital"),
             (logging, "Logging & updates"),
         ):
             self.settings_tabs.add(child, text=title)
@@ -1433,7 +1464,7 @@ class DesktopApp:
             widget.grid(row=row, column=1, sticky="w", pady=7)
         for row, key, label in (
             (6, "qso_beep", "QSO saved beep"),
-            (7, "hide_worked", "Hide previous FT8 contacts on current band"),
+            (7, "hide_worked", "Hide worked contacts on current band/mode"),
         ):
             var = tk.BooleanVar(value=settings[key])
             self.station_vars[key] = var
@@ -1840,9 +1871,10 @@ class DesktopApp:
                     )
                 )
                 values = (
-                    datetime.fromtimestamp(m.slot * 15, timezone.utc).strftime(
-                        "%H:%M:%S"
-                    ),
+                    datetime.fromtimestamp(
+                        m.slot * protocol(getattr(s, "digital_mode", "FT8")).period,
+                        timezone.utc,
+                    ).strftime("%H:%M:%S"),
                     m.hz,
                     m.text,
                     "TX" if m.local_tx else f"{m.snr:+d}",
@@ -1877,7 +1909,11 @@ class DesktopApp:
             ),
         )
         if s.band_required:
-            info = "Choose a designated FT8 band above before receive setup or tuning"
+            info = (
+                "Choose a designated "
+                + getattr(s, "digital_mode", "FT8")
+                + " band above before receive setup or tuning"
+            )
         elif s.station:
             info = (
                 s.station.status + "  ·  " + s.station.clock_status + "  ·  " + status
@@ -1944,7 +1980,15 @@ class DesktopApp:
             if s.switching:
                 label = "Switching radio session…"
             elif rx:
-                label = s.mode.upper() + " · " + rx.status
+                label = (
+                    (
+                        getattr(s, "digital_mode", "FT8")
+                        if s.mode == "ft8"
+                        else s.mode.upper()
+                    )
+                    + " · "
+                    + rx.status
+                )
             else:
                 label = "No radio session · " + self.store.active()["name"]
             self.session_label.configure(text=label)
@@ -1953,7 +1997,11 @@ class DesktopApp:
                 state="disabled" if s.switching else "normal",
             )
             self.ft8_connect.configure(
-                text="Disconnect" if s.mode == "ft8" else "Connect FT8",
+                text=(
+                    "Disconnect"
+                    if s.mode == "ft8"
+                    else "Connect " + getattr(s, "digital_mode", "FT8")
+                ),
                 state="disabled" if s.switching else "normal",
             )
             disconnected = not s.switching and s.mode is None
@@ -2007,7 +2055,7 @@ class DesktopApp:
                 self.notice.configure(text=s.error, foreground=RED)
             elif time.monotonic() > self.toast_until:
                 self.notice.configure(
-                    text="Ctrl+1–4 tabs · Ctrl+Space stop TX · Ctrl+Q quit",
+                    text="Ctrl+1–5 tabs · Ctrl+Space stop TX · Ctrl+Q quit",
                     foreground=MUTED,
                 )
             if rx and not s.switching:
@@ -2163,13 +2211,14 @@ class DesktopApp:
         if control and event.keysym == "space":
             self.safe(self.sessions.stop_tx)
             return "break"
-        if control and event.keysym in ("1", "2", "3", "4"):
+        if control and event.keysym in ("1", "2", "3", "4", "5"):
             self.tabs.select(int(event.keysym) - 1)
             return "break"
         if control and event.keysym in ("Tab", "ISO_Left_Tab"):
             if not repeated:
                 self.tabs.select(
-                    (self.tabs.index("current") + (-1 if event.state & 1 else 1)) % 4
+                    (self.tabs.index("current") + (-1 if event.state & 1 else 1))
+                    % len(self.frames)
                 )
             return "break"
         if self.closing:
@@ -2202,7 +2251,7 @@ class DesktopApp:
             return None
         view = self.current()
         if (
-            view == "ft8"
+            view in ("ft8", "ft4")
             and event.keysym == "Return"
             and self.sessions.rx
             and self.sessions.rx.radio_state.get("tx_fault")
@@ -2213,7 +2262,7 @@ class DesktopApp:
             if not repeated:
                 event.widget.invoke()
             return "break"
-        if view == "ft8" and event.keysym == "Return" and repeated:
+        if view in ("ft8", "ft4") and event.keysym == "Return" and repeated:
             return "break"
         if view != "radio":
             return None

@@ -6,6 +6,7 @@ import time
 
 from cw import Decoder as CWDecoder
 from ft8 import BANDS, Decoder as FT8Decoder, History
+from digital import protocol
 from ft8station import Station
 from ft8log import load_settings
 from models import DEFAULT_PROFILE
@@ -24,6 +25,8 @@ class Sessions:
         self.rx = self.cw = self.decoder = self.station = None
         self.mode = None
         self.desired_view = None
+        self.digital_mode = "FT8"
+        self.desired_protocol = "FT8"
         self.switching = False
         self.error = ""
         self.worker = None
@@ -41,8 +44,16 @@ class Sessions:
         self.lock = threading.RLock()
 
     def select_view(self, view):
-        # Log and Settings are presentation-only. They never stop a session.
-        if view in ("radio", "ft8"):
+        # Log/Settings never own session lifetimes. Digital tabs select the
+        # protocol but still share one explicitly armed radio connection.
+        if view in ("ft8", "ft4"):
+            self.desired_protocol = view.upper()
+            self.desired_view = "ft8"
+            if self.switching:
+                return
+            self.set_digital_mode(self.desired_protocol)
+            view = "ft8"
+        if view == "radio":
             self.desired_view = view
         if (
             view in ("radio", "ft8")
@@ -85,7 +96,9 @@ class Sessions:
                     if self.app["read_config"]().get("Radio") == "TS-890S"
                     else self.app["FT8_RATE"]
                 )
-                self.decoder = self.make_decoder(rate=rate)
+                self.decoder = self.make_decoder(
+                    rate=rate, **({"mode": "FT4"} if self.digital_mode == "FT4" else {})
+                )
                 rx.audio_observer = self.decoder.feed
                 rx.play_audio = False
                 rx.tx_enabled = True
@@ -156,6 +169,14 @@ class Sessions:
             return
         if self.desired_view and self.mode and self.desired_view != self.mode:
             self.switch(self.desired_view)
+            return
+        if (
+            self.mode == "ft8"
+            and self.desired_view == "ft8"
+            and self.digital_mode
+            != getattr(self, "desired_protocol", self.digital_mode)
+        ):
+            self.set_digital_mode(self.desired_protocol)
             return
         rx = self.rx
         if self.mode == "radio":
@@ -238,7 +259,7 @@ class Sessions:
             self.decoder.activate(False)
             self.ready = False
         messages, _, _ = self.decoder.snapshot()
-        settings = load_settings()
+        settings = {**load_settings(), "digital_mode": self.digital_mode}
         band = next((name for name, hz in bands if hz == self.dial), "")
         worked = (
             self.book.worked_calls(band, settings)
@@ -261,9 +282,21 @@ class Sessions:
         )
         return [
             (name, hz)
-            for name, hz in BANDS
+            for name, hz in protocol(self.digital_mode).bands
             if any(low <= hz <= high for _, low, high in profile["bands"])
         ]
+
+    def set_digital_mode(self, name):
+        protocol(name)
+        if self.switching:
+            raise ValueError("Wait for the current connection change")
+        self.desired_protocol = name
+        if self.digital_mode == name:
+            return
+        self.stop_tx()
+        self.digital_mode = name
+        if self.mode == "ft8":
+            self.switch("ft8")
 
     def set_band(self, hz):
         if not self.rx or self.switching:
@@ -272,7 +305,7 @@ class Sessions:
             self.rx.change_band(hz)
             return
         if hz not in [value for _, value in self.bands()]:
-            raise ValueError("Choose a supported FT8 band")
+            raise ValueError("Choose a supported " + self.digital_mode + " band")
         self.stop_tx()
         self.decoder.activate(False, clear=True)
         self.dial = hz
@@ -291,11 +324,11 @@ class Sessions:
 
     def action(self, action, message=None):
         if not self.station or self.switching:
-            raise ValueError("Connect FT8 first")
+            raise ValueError("Connect " + self.digital_mode + " first")
         if action not in ("stop", "clear_fault") and (
             not self.configured or self.band_required
         ):
-            raise ValueError("Choose an FT8 band first")
+            raise ValueError("Choose a " + self.digital_mode + " band first")
         self.station.action(action, message, dial=self.dial or 7074000)
 
     def stop_tx(self):

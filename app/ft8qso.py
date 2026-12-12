@@ -6,19 +6,22 @@ import subprocess
 import time
 import numpy as np
 from ft8 import decoder_path, BANDS
+from digital import protocol
 from ft8log import validate_station, DEFAULTS
 
 
-def waveform(message, hz, rate=48000, level=50):
+def waveform(message, hz, rate=48000, level=50, mode="FT8"):
+    spec = protocol(mode)
     path = decoder_path().with_name("icomzero-ft8-encode")
     result = subprocess.run(
-        [str(path), message, str(hz), str(rate)],
+        [str(path), message, str(hz), str(rate)]
+        + (["FT4"] if spec.name == "FT4" else []),
         capture_output=True,
         timeout=5,
         check=True,
     )
-    if len(result.stdout) != int(rate * 12.64) * 2:
-        raise ValueError("Invalid FT8 waveform")
+    if len(result.stdout) != round(rate * spec.duration) * 2:
+        raise ValueError(f"Invalid {spec.name} waveform")
     if not 10 <= int(level) <= 80:
         raise ValueError("TX level must be 10–80%")
     samples = np.frombuffer(result.stdout, dtype="<i2").astype(np.int32)
@@ -122,6 +125,7 @@ def contact_draft(settings, messages, selected, dial):
             and re.fullmatch(r"[A-R]{2}[0-9]{2}", extra)
         ):
             grid = extra
+    spec = protocol(settings.get("digital_mode", "FT8"))
     slots = [m.slot for m in related] or [selected.slot]
     return dict(
         call=partner,
@@ -129,9 +133,10 @@ def contact_draft(settings, messages, selected, dial):
         own_grid=settings["grid"],
         grid=grid,
         dial=dial,
-        band=next((n for n, f in BANDS if f == dial), ""),
-        start=min(slots) * 15 + 0.5,
-        end=max(slots) * 15 + 13.14,
+        band=next((n for n, f in spec.bands if f == dial), ""),
+        mode=spec.name,
+        start=min(slots) * spec.period + spec.tx_offset,
+        end=max(slots) * spec.period + spec.tx_offset + spec.duration,
         sent=sent,
         received=received,
     )
@@ -164,6 +169,7 @@ def finalize_contact(draft):
 class Sequencer:
     def __init__(self, settings, complete):
         self.settings = dict(settings)
+        self.protocol = protocol(settings.get("digital_mode", "FT8"))
         self.complete = complete
         self.enabled = False
         self.repeat_limit = 5
@@ -187,6 +193,7 @@ class Sequencer:
         self.serial = 0
         self.final_seen = False
         self.allow_unprompted_report = False
+        self.reportless_ack = False
         self.last_sent_slot = None
         self.last_sent_stage = None
         self.qso_start = None
@@ -217,6 +224,7 @@ class Sequencer:
         self.start = time.time()
         self.final_seen = False
         self.allow_unprompted_report = False
+        self.reportless_ack = False
         self.last_sent_slot = None
         self.last_sent_stage = None
         self.qso_start = None
@@ -227,19 +235,19 @@ class Sequencer:
         self.message = f"{self.partner} {self.settings['callsign']} {extra}"
         self.status = "Next: " + self.message
 
-    def cq(self, dial):
+    def cq(self, dial, tag=""):
         self.begin(dial)
         self.parity = int(self.settings["cq_period"] == "Odd")
         self.stage = "cq"
         self.hz = tx_frequency(self.settings)
-        self.message = f"CQ {self.settings['callsign']} {self.settings['grid'][:4]}"
+        self.message = f"CQ {'POTA ' if tag == 'POTA' else ''}{self.settings['callsign']} {self.settings['grid'][:4]}"
         self.status = "Next: " + self.message
 
     def reply(self, message, dial, history=()):
         if message.local_tx:
             raise ValueError("Select a received decode, not a local TX row")
         message = latest_reply(message, history, self.settings["callsign"])
-        age = time.time() - message.slot * 15
+        age = time.time() - message.slot * self.protocol.period
         if not -2 <= age <= 120:
             raise ValueError("Choose a recent decode")
         partner, extra = call_fields(message)
@@ -313,9 +321,14 @@ class Sequencer:
         """A completed station may have missed our final 73; never log it again."""
         parts = m.text.split()
         now = time.time()
-        if (m.local_tx or len(parts) != 3 or parts[0] != self.settings["callsign"]
-                or parts[2] not in ("RRR", "RR73") or m.key in self.seen
-                or not 0 <= now - m.slot * 15 <= 120):
+        if (
+            m.local_tx
+            or len(parts) != 3
+            or parts[0] != self.settings["callsign"]
+            or parts[2] not in ("RRR", "RR73")
+            or m.key in self.seen
+            or not 0 <= now - m.slot * self.protocol.period <= 120
+        ):
             return False
         completed = self.completed_contacts.get(parts[1])
         if completed is None or completed[0] != self.dial or now - completed[1] > 600:
@@ -332,7 +345,7 @@ class Sequencer:
         while self.ack_queue:
             call = next(iter(self.ack_queue))
             message = self.ack_queue.pop(call)
-            if not 0 <= time.time() - message.slot * 15 <= 120:
+            if not 0 <= time.time() - message.slot * self.protocol.period <= 120:
                 continue
             self.ack_resume = self.__dict__.copy()
             self.partner = call
@@ -354,7 +367,7 @@ class Sequencer:
             return
         self.seen.add(m.key)
         if (
-            m.slot * 15 < self.start
+            m.slot * self.protocol.period < self.start
             or self.last_sent_slot is None
             or m.slot <= self.last_sent_slot
         ):
@@ -404,8 +417,13 @@ class Sequencer:
             self.set_message("rrr", "RRR")
         elif extra in ("RRR", "RR73") and self.stage in ("rreport", "rrr"):
             if self.allow_unprompted_report and self.received is None:
-                self.status = "Waiting for actual signal report"
-                return
+                # Hunt deliberately starts with R±nn. An activator may go
+                # straight to RR73, so there is no incoming numeric report.
+                # Require our R-report to have actually completed, acknowledge
+                # them, and preserve the missing report rather than invent it.
+                if self.last_sent_stage != "rreport" or self.sent is None:
+                    return
+                self.reportless_ack = True
             self.final_seen = True
             self.set_message("73", "73")
         elif (
@@ -427,10 +445,13 @@ class Sequencer:
         ) or (self.repeat_limit is not None and self.repeats >= self.repeat_limit):
             self.stop("Contact timed out")
             return None
-        slot = int(now // 15)
+        slot = int(now // self.protocol.period)
         # Prebuild before the chosen period; never start late into an existing period.
         target = slot
-        if target % 2 != self.parity or not 0 <= now - slot * 15 <= 0.2:
+        if (
+            target % 2 != self.parity
+            or not 0 <= now - slot * self.protocol.period <= 0.2
+        ):
             return None
         if self.last_slot is not None and target <= self.last_slot:
             return None
@@ -447,7 +468,7 @@ class Sequencer:
             self.stop("Transmit failed; stopped")
             return
         if self.qso_start is None:
-            self.qso_start = pending[3] * 15 + 0.5
+            self.qso_start = pending[3] * self.protocol.period + self.protocol.tx_offset
         self.last_sent_slot = pending[3]
         self.last_sent_stage = pending[1]
         if pending[1] == "ack73" and self.ack_resume is not None:
@@ -462,12 +483,20 @@ class Sequencer:
             self.status = "Waiting for " + (self.partner or "reply")
 
     def finish(self):
-        if self.sent is None or self.received is None or not self.final_seen:
+        if (
+            self.sent is None
+            or not self.final_seen
+            or (
+                self.received is None
+                and not (self.allow_unprompted_report and self.reportless_ack)
+            )
+        ):
             self.stop("Incomplete contact; not logged")
             return
         end = time.time()
         identity = (
             f"{self.settings['callsign']}|{self.partner}|{self.dial}|{int(self.start)}"
+            + ("|FT4" if self.protocol.name == "FT4" else "")
         )
         qso = {
             "id": hashlib.sha256(identity.encode()).hexdigest()[:24],
@@ -476,12 +505,17 @@ class Sequencer:
             "own_grid": self.settings["grid"],
             "grid": self.grid,
             "dial": self.dial,
-            "band": next((n for n, f in BANDS if f == self.dial), ""),
+            "band": next((n for n, f in self.protocol.bands if f == self.dial), ""),
+            "mode": self.protocol.name,
             "start": self.qso_start or self.start,
             "end": end,
             "sent": self.sent,
             "received": self.received,
         }
+        if self.received is None:
+            qso["comment"] = (
+                "POTA Hunt direct R-report acknowledged; incoming signal report not decoded."
+            )
         added = self.complete(qso)
         self.completed_contacts[self.partner] = (self.dial, end)
         if len(self.completed_contacts) > 64:
