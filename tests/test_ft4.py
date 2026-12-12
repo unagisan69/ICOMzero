@@ -111,6 +111,9 @@ class FT4Sequence(unittest.TestCase):
         self.assertEqual(len(self.saved), 1)
         q = self.saved[0]
         self.assertEqual(q["mode"], "FT4")
+        from version import VERSION
+
+        self.assertEqual(q["comment"], f"ICOMzero {VERSION}")
         self.assertEqual(q["band"], "40m")
         self.assertEqual(q["start"], 1500.5)
         self.assertIn("<MODE:4>MFSK", adif(q))

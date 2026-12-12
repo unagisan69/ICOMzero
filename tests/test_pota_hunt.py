@@ -85,9 +85,9 @@ class HuntTests(unittest.TestCase):
                 self.assertEqual(len(self.saved), 1)
                 self.assertIsNone(self.saved[0]["received"])
                 self.assertNotIn("RST_RCVD", adif(self.saved[0]))
-                self.assertIn(
-                    "incoming signal report not decoded", self.saved[0]["comment"]
-                )
+                from version import VERSION
+
+                self.assertEqual(self.saved[0]["comment"], f"ICOMzero {VERSION}")
                 self.assertEqual(self.seq.stage, "monitor")
 
     def setUp_exchange(self):

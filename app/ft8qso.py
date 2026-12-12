@@ -7,6 +7,7 @@ import time
 import numpy as np
 from ft8 import decoder_path, BANDS
 from digital import protocol
+from version import VERSION
 from ft8log import validate_station, DEFAULTS
 
 
@@ -511,11 +512,8 @@ class Sequencer:
             "end": end,
             "sent": self.sent,
             "received": self.received,
+            "comment": f"ICOMzero {VERSION}",
         }
-        if self.received is None:
-            qso["comment"] = (
-                "POTA Hunt direct R-report acknowledged; incoming signal report not decoded."
-            )
         added = self.complete(qso)
         self.completed_contacts[self.partner] = (self.dial, end)
         if len(self.completed_contacts) > 64:
