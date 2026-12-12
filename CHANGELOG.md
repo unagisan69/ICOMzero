@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.4 — 2026-12-12
+
+- Retain timed-out exchanges with successfully transmitted R-reports/RRR for a bounded two-minute late-acknowledgment window. An addressed late RRR/RR73 can receive 73 and complete the old QSO while preserving and resuming the current peer. Log only after successful 73, never duplicate an existing QSO, and reject expired, other-band or unrelated acknowledgments. Operator/RF stops still stop all automatic TX.
+
 ## 0.23.3 — 2026-12-12
 
 - Let POTA Hunt answer ordinary CQs as well as POTA/SOTA activators in FT8 and FT4. Prioritize tagged activators; use the standard grid/report exchange for ordinary CQs and retain the direct R-report for POTA/SOTA. Keep retry limits, worked filtering, continued monitoring and fault stops.

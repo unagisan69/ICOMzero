@@ -331,3 +331,113 @@ class PotaCQTests(unittest.TestCase):
         self.assertEqual(self.tx(108)[2], "W1AW K1ABC 73")
         self.assertEqual(len(self.saved), 1)
         self.assertEqual(self.seq.message, "CQ POTA K1ABC FN42")
+
+
+class LateHuntAcknowledgments(unittest.TestCase):
+    setUp = HuntTests.setUp
+    rx = HuntTests.rx
+    tx = HuntTests.tx
+
+    # Reproduce an activator replying after we timed out and called a new peer.
+    def pending_late(self):
+        self.rx(101, "CQ POTA W1AW FN31")
+        for slot in (102, 104, 106):
+            self.tx(slot)
+        self.now.return_value = 108 * 15 + 0.05
+        self.auto.prepare()
+        self.assertIn("W1AW", self.seq.late_contacts)
+        self.rx(109, "CQ POTA W2XYZ FN32")
+        self.tx(110)
+        self.assertEqual(self.seq.partner, "W2XYZ")
+
+    def test_late_rr73_finishes_old_contact_and_resumes_new_peer(self):
+        self.pending_late()
+        prior = (
+            self.seq.partner,
+            self.seq.message,
+            self.seq.sent,
+            self.seq.received,
+            self.seq.start,
+            self.auto.contact_count,
+        )
+        self.rx(111, "K1ABC W1AW RR73")
+        self.assertTrue(self.seq.prepare_ack())
+        self.assertEqual(self.tx(112)[2], "W1AW K1ABC 73")
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.saved[0]["call"], "W1AW")
+        self.assertEqual(self.saved[0]["start"], 102 * 15 + 0.5)
+        self.assertIsNone(self.saved[0]["received"])
+        self.assertEqual(
+            (
+                self.seq.partner,
+                self.seq.message,
+                self.seq.sent,
+                self.seq.received,
+                self.seq.start,
+                self.auto.contact_count,
+            ),
+            prior,
+        )
+        self.rx(113, "K1ABC W1AW RR73")
+        self.assertTrue(self.seq.prepare_ack())
+        self.assertEqual(self.tx(114)[2], "W1AW K1ABC 73")
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.seq.partner, "W2XYZ")
+        self.rx(115, "K1ABC W2XYZ RR73")
+        self.tx(116)
+        self.assertEqual([q["call"] for q in self.saved], ["W1AW", "W2XYZ"])
+        self.assertTrue(self.auto.active)
+
+    def test_expired_or_unrelated_ack_does_not_interrupt_peer(self):
+        self.pending_late()
+        self.rx(111, "K1ABC W3ABC RR73")
+        self.assertFalse(self.seq.prepare_ack())
+        self.seq.late_contacts["W1AW"]["expires"] = 112 * 15
+        self.rx(113, "K1ABC W1AW RR73")
+        self.assertFalse(self.seq.prepare_ack())
+        self.assertEqual(self.seq.partner, "W2XYZ")
+        self.assertFalse(self.saved)
+
+    def test_other_band_or_identity_cannot_recover_old_exchange(self):
+        self.pending_late()
+        self.seq.dial += 1000
+        self.rx(111, "K1ABC W1AW RR73")
+        self.assertFalse(self.seq.prepare_ack())
+        self.seq.dial -= 1000
+        self.seq.settings = dict(self.seq.settings, callsign="K2ABC")
+        self.rx(113, "K2ABC W1AW RR73")
+        self.assertFalse(self.seq.prepare_ack())
+        self.assertFalse(self.saved)
+
+    def test_failed_late_73_does_not_log_or_restart(self):
+        self.pending_late()
+        self.rx(111, "K1ABC W1AW RR73")
+        self.seq.prepare_ack()
+        self.now.return_value = 112 * 15 + 0.05
+        p = self.auto.next()
+        self.auto.transmitted(p, False, "TX failed")
+        self.assertFalse(self.saved)
+        self.assertFalse(self.auto.active)
+
+    def test_stop_prevents_recovery_from_transmitting(self):
+        self.pending_late()
+        self.rx(111, "K1ABC W1AW RR73")
+        self.auto.stop("operator stop")
+        self.assertFalse(self.seq.prepare_ack())
+        self.assertIsNone(self.auto.next(112 * 15 + 0.05))
+        self.assertFalse(self.saved)
+
+    def test_late_log_failure_stops_and_preserves_new_peer_context(self):
+        self.pending_late()
+        self.rx(111, "K1ABC W1AW RR73")
+        self.seq.prepare_ack()
+        self.now.return_value = 112 * 15 + 0.05
+        p = self.auto.next()
+        self.seq.complete = lambda _: (_ for _ in ()).throw(
+            ValueError("test log failure")
+        )
+        with self.assertRaises(OSError):
+            self.auto.transmitted(p, True)
+        self.auto.synchronize()
+        self.assertFalse(self.auto.active)
+        self.assertEqual(self.seq.partner, "W2XYZ")

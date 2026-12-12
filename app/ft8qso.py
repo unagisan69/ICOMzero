@@ -201,12 +201,15 @@ class Sequencer:
         self.completed_contacts = {}
         self.ack_queue = {}
         self.ack_resume = None
+        self.late_contacts = {}
+        self.late_ack = False
 
     def stop(self, reason="Transmit stopped"):
         self.enabled = False
         self.pending = None
         self.ack_resume = None
         self.ack_queue.clear()
+        self.late_ack = False
         self.serial += 1
         self.status = reason
 
@@ -318,8 +321,61 @@ class Sequencer:
             self.stop("Unrecognized contact stage")
             raise ValueError("Select a CQ, grid, report or acknowledgment")
 
+    def remember_incomplete(self):
+        """Keep a bounded recovery window for an actually transmitted report."""
+        now = time.time()
+        for call, item in list(self.late_contacts.items()):
+            if item["expires"] < now:
+                del self.late_contacts[call]
+        if (
+            not self.partner
+            or self.sent is None
+            or self.last_sent_slot is None
+            or self.last_sent_stage not in ("rreport", "rrr")
+            or (self.received is None and not self.allow_unprompted_report)
+        ):
+            return False
+        fields = (
+            "partner",
+            "grid",
+            "sent",
+            "received",
+            "dial",
+            "protocol",
+            "parity",
+            "hz",
+            "start",
+            "qso_start",
+            "last_rx",
+            "last_sent_slot",
+            "last_sent_stage",
+            "allow_unprompted_report",
+        )
+        context = {key: getattr(self, key) for key in fields}
+        context["settings"] = dict(self.settings)
+        self.late_contacts[self.partner] = {"context": context, "expires": now + 120}
+        if len(self.late_contacts) > 8:
+            del self.late_contacts[next(iter(self.late_contacts))]
+        return True
+
+    def late_context(self, call, message):
+        item = self.late_contacts.get(call)
+        if item is None:
+            return None
+        c = item["context"]
+        if (
+            time.time() > item["expires"]
+            or c["dial"] != self.dial
+            or c["protocol"] != self.protocol
+            or c["settings"]["callsign"] != self.settings["callsign"]
+            or message.slot <= c["last_sent_slot"]
+            or message.slot % 2 == c["parity"]
+        ):
+            return None
+        return c
+
     def queue_ack(self, m):
-        """A completed station may have missed our final 73; never log it again."""
+        """Queue a final 73 for a recent completed or timed-out exchange."""
         parts = m.text.split()
         now = time.time()
         if (
@@ -332,7 +388,12 @@ class Sequencer:
         ):
             return False
         completed = self.completed_contacts.get(parts[1])
-        if completed is None or completed[0] != self.dial or now - completed[1] > 600:
+        already_logged = (
+            completed is not None
+            and completed[0] == self.dial
+            and now - completed[1] <= 600
+        )
+        if not already_logged and self.late_context(parts[1], m) is None:
             return False
         self.seen.add(m.key)
         self.ack_queue[parts[1]] = m
@@ -348,7 +409,24 @@ class Sequencer:
             message = self.ack_queue.pop(call)
             if not 0 <= time.time() - message.slot * self.protocol.period <= 120:
                 continue
+            context = self.late_context(call, message)
+            completed = self.completed_contacts.get(call)
+            if (
+                completed is not None
+                and completed[0] == self.dial
+                and time.time() - completed[1] <= 600
+            ):
+                context = None
+            elif context is None:
+                continue
             self.ack_resume = self.__dict__.copy()
+            if context is not None:
+                self.__dict__.update(context)
+                self.final_seen = True
+                self.reportless_ack = (
+                    self.received is None and self.allow_unprompted_report
+                )
+            self.late_ack = context is not None
             self.partner = call
             self.message = f"{call} {self.settings['callsign']} 73"
             self.stage = "ack73"
@@ -474,16 +552,25 @@ class Sequencer:
         self.last_sent_stage = pending[1]
         if pending[1] == "ack73" and self.ack_resume is not None:
             resume = self.ack_resume
+            recovered = None
+            try:
+                if self.late_ack and self.finish(stop=False):
+                    recovered = self.partner
+                    self.late_contacts.pop(recovered, None)
+            except Exception as error:
+                self.__dict__.update(resume)
+                self.stop("Contact/log error: " + type(error).__name__)
+                raise OSError("Late QSO log failed; TX stopped") from error
             self.__dict__.update(resume)
             self.ack_resume = None
             self.last_slot = max(self.last_slot or 0, pending[3])
-            return
+            return recovered
         if pending[1] == "73" and self.final_seen:
             self.finish()
         else:
             self.status = "Waiting for " + (self.partner or "reply")
 
-    def finish(self):
+    def finish(self, stop=True):
         if (
             self.sent is None
             or not self.final_seen
@@ -492,8 +579,9 @@ class Sequencer:
                 and not (self.allow_unprompted_report and self.reportless_ack)
             )
         ):
-            self.stop("Incomplete contact; not logged")
-            return
+            if stop:
+                self.stop("Incomplete contact; not logged")
+            return False
         end = time.time()
         identity = (
             f"{self.settings['callsign']}|{self.partner}|{self.dial}|{int(self.start)}"
@@ -518,4 +606,8 @@ class Sequencer:
         self.completed_contacts[self.partner] = (self.dial, end)
         if len(self.completed_contacts) > 64:
             del self.completed_contacts[next(iter(self.completed_contacts))]
-        self.stop(("Already logged " if added is False else "Logged ") + self.partner)
+        if stop:
+            self.stop(
+                ("Already logged " if added is False else "Logged ") + self.partner
+            )
+        return True
