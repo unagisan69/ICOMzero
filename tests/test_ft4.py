@@ -156,6 +156,22 @@ class FT4Sequence(unittest.TestCase):
         self.assertEqual(self.saved[0]["mode"], "FT4")
         self.assertTrue(self.auto.active)
 
+    def test_late_hunt_rr73_completes_previous_ft4_peer(self):
+        self.auto.start(7047500, mode="pota")
+        self.rx(201, "CQ POTA W1AW FN31")
+        for slot in (202, 204, 206):
+            self.tx(slot)
+        self.now.return_value = 208 * 7.5 + 0.05
+        self.auto.prepare()
+        self.rx(209, "CQ POTA W2XYZ FN32")
+        self.tx(210)
+        self.rx(211, "K1ABC W1AW RR73")
+        self.assertTrue(self.seq.prepare_ack())
+        self.assertEqual(self.tx(212)[2], "W1AW K1ABC 73")
+        self.assertEqual(self.saved[0]["call"], "W1AW")
+        self.assertEqual(self.saved[0]["mode"], "FT4")
+        self.assertEqual(self.seq.partner, "W2XYZ")
+
     def test_auto_cq_pota_never_hunts_other_cqs(self):
         self.auto.start(7047500, mode="pota_cq")
         for slot in (200, 202, 204, 206):

@@ -577,6 +577,8 @@ class AutoCQ:
         )
         if s.stage != "cq" and self.contact_count >= limit:
             hunting = self.hunt_waiting
+            if s.remember_incomplete():
+                self.record("late_contact_retained", expires_in_s=120)
             self.record(
                 "contact_abandoned",
                 reason=(
@@ -637,8 +639,18 @@ class AutoCQ:
             self.stop(error or "Auto CQ transmit failed")
             return
         if pending[1] == "ack73":
-            self.sequence.transmitted(pending, True)
-            self.record("repeat_73_sent", text=pending[2], tx_slot=pending[3])
+            recovered = self.sequence.transmitted(pending, True)
+            if recovered:
+                self.completed.add(recovered)
+                self.queue.pop(recovered, None)
+                self.record(
+                    "late_qso_complete",
+                    call=recovered,
+                    text=pending[2],
+                    tx_slot=pending[3],
+                )
+            else:
+                self.record("repeat_73_sent", text=pending[2], tx_slot=pending[3])
             return
         if pending[1] == "cq" and self.sequence.stage == "cq":
             self.cq_count += 1
