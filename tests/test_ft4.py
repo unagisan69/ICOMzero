@@ -144,6 +144,18 @@ class FT4Sequence(unittest.TestCase):
             self.assertLessEqual(self.auto.rest_until, self.now.return_value)
         self.assertEqual(len(self.saved), 2)
 
+    def test_hunt_answers_ordinary_cq_with_standard_ft4_exchange(self):
+        self.auto.start(7047500, mode="pota")
+        self.rx(201, "CQ W1AW FN31")
+        self.assertEqual(self.tx(202)[2], "W1AW K1ABC FN42")
+        self.rx(203, "K1ABC W1AW -10")
+        self.tx(204)
+        self.rx(205, "K1ABC W1AW RR73")
+        self.assertEqual(self.tx(206)[2], "W1AW K1ABC 73")
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.saved[0]["mode"], "FT4")
+        self.assertTrue(self.auto.active)
+
     def test_auto_cq_pota_never_hunts_other_cqs(self):
         self.auto.start(7047500, mode="pota_cq")
         for slot in (200, 202, 204, 206):

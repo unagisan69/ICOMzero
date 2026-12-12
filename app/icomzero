@@ -1760,7 +1760,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                                 else:
                                     station.action("pota_hunt", dial=dial)
                                     history.follow_bottom()
-                                    notify("POTA Hunt monitoring POTA / SOTA CQs")
+                                    notify("Hunt: POTA / SOTA priority, all CQs")
                                 panel = None
                             elif action == "Settings":
                                 stop_tx()
