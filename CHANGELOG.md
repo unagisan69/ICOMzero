@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.2 — 2026-12-12
+
+- Use ICOMzero and the app version as the comment on automatically logged FT8/FT4 QSOs, including POTA Hunt. Remove the direct R-report explanation from the exported comment; unknown reports remain blank. Existing records and user-entered manual comments are preserved.
+
 ## 0.23.1 — 2026-12-12
 
 - Send two unanswered own CQs in Auto CQ before hunting other CQs or ending on an empty band, in both FT8 and FT4. Answer a caller immediately if one replies earlier.
