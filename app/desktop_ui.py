@@ -1,5 +1,7 @@
 """Native desktop widgets and independent, persistent application tabs."""
 
+from digital import protocol
+
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -358,7 +360,7 @@ class DesktopApp:
         self.frames = {}
         for key, title in (
             ("radio", "Radio"),
-            ("ft8", "FT8"),
+            ("ft8", "FT8 / FT4"),
             ("log", "Log"),
             ("settings", "Settings"),
         ):
@@ -564,9 +566,12 @@ class DesktopApp:
         canvas.create_text(
             42,
             21,
-            text={"radio": "Radio", "ft8": "FT8", "log": "Log", "settings": "Settings"}[
-                key
-            ],
+            text={
+                "radio": "Radio",
+                "ft8": "FT8 / FT4",
+                "log": "Log",
+                "settings": "Settings",
+            }[key],
             anchor="w",
             fill=color,
             font=("DejaVu Sans", 11, "bold" if selected else "normal"),
@@ -932,6 +937,20 @@ class DesktopApp:
             bar, "Connect FT8", lambda: self.connect("ft8"), style="Accent.TButton"
         )
         self.ft8_connect.pack(side="left")
+        self.digital_mode = tk.StringVar(
+            value=getattr(self.sessions, "digital_mode", "FT8")
+        )
+        self.digital_mode_picker = ttk.Combobox(
+            bar,
+            textvariable=self.digital_mode,
+            values=("FT8", "FT4"),
+            state="readonly",
+            width=5,
+        )
+        self.digital_mode_picker.pack(side="left", padx=(8, 0))
+        self.digital_mode_picker.bind(
+            "<<ComboboxSelected>>", lambda _: self.safe(self.change_digital_mode)
+        )
         self.ft8_band = tk.StringVar(value="40m")
         self.ft8_bands = ttk.Combobox(
             bar,
@@ -1021,6 +1040,13 @@ class DesktopApp:
         )
         self.sessions.set_band(hz)
 
+    def change_digital_mode(self):
+        self.sessions.set_digital_mode(self.digital_mode.get())
+        self.ft8_bands.configure(values=[name for name, _ in self.sessions.bands()])
+        self.last_decodes = None
+        self.decode_tree.delete(*self.decode_tree.get_children())
+        self.notify(self.digital_mode.get() + " selected; TX stopped")
+
     def selected_decode(self):
         selected = self.decode_tree.selection()
         return self.decode_rows.get(selected[0]) if selected else None
@@ -1067,7 +1093,10 @@ class DesktopApp:
         if not message:
             raise ValueError("Select a decode first")
         draft = contact_draft(
-            load_settings(),
+            {
+                **load_settings(),
+                "digital_mode": getattr(self.sessions, "digital_mode", "FT8"),
+            },
             self.sessions.decoder.snapshot()[0],
             message,
             self.sessions.dial,
@@ -1243,13 +1272,14 @@ class DesktopApp:
             date=now.strftime("%Y-%m-%d"),
             time=now.strftime("%H:%M:%S"),
             frequency="7.074",
-            mode="FT8",
+            mode=getattr(self.sessions, "digital_mode", "FT8"),
             sent="",
             received="",
             comment="",
         )
         if draft:
             initial.update(
+                mode=draft.get("mode", "FT8"),
                 call=draft["call"],
                 grid=draft.get("grid", ""),
                 frequency=f"{draft['dial']/1e6:g}",
@@ -1349,7 +1379,7 @@ class DesktopApp:
         logging = ttk.Frame(self.settings_tabs, padding=16)
         for child, title in (
             (radio, "Radio profiles"),
-            (station, "Station & FT8"),
+            (station, "Station & digital"),
             (logging, "Logging & updates"),
         ):
             self.settings_tabs.add(child, text=title)
@@ -1434,7 +1464,7 @@ class DesktopApp:
             widget.grid(row=row, column=1, sticky="w", pady=7)
         for row, key, label in (
             (6, "qso_beep", "QSO saved beep"),
-            (7, "hide_worked", "Hide previous FT8 contacts on current band"),
+            (7, "hide_worked", "Hide worked contacts on current band/mode"),
         ):
             var = tk.BooleanVar(value=settings[key])
             self.station_vars[key] = var
@@ -1841,9 +1871,10 @@ class DesktopApp:
                     )
                 )
                 values = (
-                    datetime.fromtimestamp(m.slot * 15, timezone.utc).strftime(
-                        "%H:%M:%S"
-                    ),
+                    datetime.fromtimestamp(
+                        m.slot * protocol(getattr(s, "digital_mode", "FT8")).period,
+                        timezone.utc,
+                    ).strftime("%H:%M:%S"),
                     m.hz,
                     m.text,
                     "TX" if m.local_tx else f"{m.snr:+d}",
@@ -1878,7 +1909,11 @@ class DesktopApp:
             ),
         )
         if s.band_required:
-            info = "Choose a designated FT8 band above before receive setup or tuning"
+            info = (
+                "Choose a designated "
+                + getattr(s, "digital_mode", "FT8")
+                + " band above before receive setup or tuning"
+            )
         elif s.station:
             info = (
                 s.station.status + "  ·  " + s.station.clock_status + "  ·  " + status
@@ -1945,7 +1980,15 @@ class DesktopApp:
             if s.switching:
                 label = "Switching radio session…"
             elif rx:
-                label = s.mode.upper() + " · " + rx.status
+                label = (
+                    (
+                        getattr(s, "digital_mode", "FT8")
+                        if s.mode == "ft8"
+                        else s.mode.upper()
+                    )
+                    + " · "
+                    + rx.status
+                )
             else:
                 label = "No radio session · " + self.store.active()["name"]
             self.session_label.configure(text=label)
@@ -1953,8 +1996,17 @@ class DesktopApp:
                 text="Disconnect" if s.mode == "radio" else "Connect Radio",
                 state="disabled" if s.switching else "normal",
             )
+            self.digital_mode_picker.configure(
+                state="disabled" if s.switching else "readonly"
+            )
+            if self.digital_mode.get() != getattr(s, "digital_mode", "FT8"):
+                self.digital_mode.set(getattr(s, "digital_mode", "FT8"))
             self.ft8_connect.configure(
-                text="Disconnect" if s.mode == "ft8" else "Connect FT8",
+                text=(
+                    "Disconnect"
+                    if s.mode == "ft8"
+                    else "Connect " + getattr(s, "digital_mode", "FT8")
+                ),
                 state="disabled" if s.switching else "normal",
             )
             disconnected = not s.switching and s.mode is None

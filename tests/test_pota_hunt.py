@@ -170,6 +170,21 @@ class HuntTests(unittest.TestCase):
         self.assertEqual(self.seq.stage, "monitor")
         self.assertTrue(self.auto.active)
 
+    def test_successful_qso_keeps_hunting_and_answers_next_activator(self):
+        self.setUp_exchange()
+        self.rx(103, "K1ABC W1AW RR73")
+        self.tx(104)
+        self.assertTrue(self.auto.active)
+        self.assertTrue(self.seq.enabled)
+        self.assertEqual(self.seq.stage, "monitor")
+        self.rx(105, "CQ POTA W2XYZ FN32")
+        self.assertEqual(self.tx(106)[2], "W2XYZ K1ABC R-12")
+        self.rx(107, "K1ABC W2XYZ RR73")
+        self.tx(108)
+        self.assertEqual(len(self.saved), 2)
+        self.assertTrue(self.auto.active)
+        self.assertEqual(self.seq.stage, "monitor")
+
     def test_fault_stops_monitoring_permanently_until_explicit_start(self):
         self.seq.stop("SWR telemetry lost — TX stopped")
         self.auto.synchronize()

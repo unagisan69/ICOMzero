@@ -6,19 +6,22 @@ import subprocess
 import time
 import numpy as np
 from ft8 import decoder_path, BANDS
+from digital import protocol
 from ft8log import validate_station, DEFAULTS
 
 
-def waveform(message, hz, rate=48000, level=50):
+def waveform(message, hz, rate=48000, level=50, mode="FT8"):
+    spec = protocol(mode)
     path = decoder_path().with_name("icomzero-ft8-encode")
     result = subprocess.run(
-        [str(path), message, str(hz), str(rate)],
+        [str(path), message, str(hz), str(rate)]
+        + (["FT4"] if spec.name == "FT4" else []),
         capture_output=True,
         timeout=5,
         check=True,
     )
-    if len(result.stdout) != int(rate * 12.64) * 2:
-        raise ValueError("Invalid FT8 waveform")
+    if len(result.stdout) != round(rate * spec.duration) * 2:
+        raise ValueError(f"Invalid {spec.name} waveform")
     if not 10 <= int(level) <= 80:
         raise ValueError("TX level must be 10–80%")
     samples = np.frombuffer(result.stdout, dtype="<i2").astype(np.int32)
@@ -122,6 +125,7 @@ def contact_draft(settings, messages, selected, dial):
             and re.fullmatch(r"[A-R]{2}[0-9]{2}", extra)
         ):
             grid = extra
+    spec = protocol(settings.get("digital_mode", "FT8"))
     slots = [m.slot for m in related] or [selected.slot]
     return dict(
         call=partner,
@@ -129,9 +133,10 @@ def contact_draft(settings, messages, selected, dial):
         own_grid=settings["grid"],
         grid=grid,
         dial=dial,
-        band=next((n for n, f in BANDS if f == dial), ""),
-        start=min(slots) * 15 + 0.5,
-        end=max(slots) * 15 + 13.14,
+        band=next((n for n, f in spec.bands if f == dial), ""),
+        mode=spec.name,
+        start=min(slots) * spec.period + spec.tx_offset,
+        end=max(slots) * spec.period + spec.tx_offset + spec.duration,
         sent=sent,
         received=received,
     )
@@ -164,6 +169,7 @@ def finalize_contact(draft):
 class Sequencer:
     def __init__(self, settings, complete):
         self.settings = dict(settings)
+        self.protocol = protocol(settings.get("digital_mode", "FT8"))
         self.complete = complete
         self.enabled = False
         self.repeat_limit = 5
@@ -241,7 +247,7 @@ class Sequencer:
         if message.local_tx:
             raise ValueError("Select a received decode, not a local TX row")
         message = latest_reply(message, history, self.settings["callsign"])
-        age = time.time() - message.slot * 15
+        age = time.time() - message.slot * self.protocol.period
         if not -2 <= age <= 120:
             raise ValueError("Choose a recent decode")
         partner, extra = call_fields(message)
@@ -321,7 +327,7 @@ class Sequencer:
             or parts[0] != self.settings["callsign"]
             or parts[2] not in ("RRR", "RR73")
             or m.key in self.seen
-            or not 0 <= now - m.slot * 15 <= 120
+            or not 0 <= now - m.slot * self.protocol.period <= 120
         ):
             return False
         completed = self.completed_contacts.get(parts[1])
@@ -339,7 +345,7 @@ class Sequencer:
         while self.ack_queue:
             call = next(iter(self.ack_queue))
             message = self.ack_queue.pop(call)
-            if not 0 <= time.time() - message.slot * 15 <= 120:
+            if not 0 <= time.time() - message.slot * self.protocol.period <= 120:
                 continue
             self.ack_resume = self.__dict__.copy()
             self.partner = call
@@ -361,7 +367,7 @@ class Sequencer:
             return
         self.seen.add(m.key)
         if (
-            m.slot * 15 < self.start
+            m.slot * self.protocol.period < self.start
             or self.last_sent_slot is None
             or m.slot <= self.last_sent_slot
         ):
@@ -439,10 +445,13 @@ class Sequencer:
         ) or (self.repeat_limit is not None and self.repeats >= self.repeat_limit):
             self.stop("Contact timed out")
             return None
-        slot = int(now // 15)
+        slot = int(now // self.protocol.period)
         # Prebuild before the chosen period; never start late into an existing period.
         target = slot
-        if target % 2 != self.parity or not 0 <= now - slot * 15 <= 0.2:
+        if (
+            target % 2 != self.parity
+            or not 0 <= now - slot * self.protocol.period <= 0.2
+        ):
             return None
         if self.last_slot is not None and target <= self.last_slot:
             return None
@@ -459,7 +468,7 @@ class Sequencer:
             self.stop("Transmit failed; stopped")
             return
         if self.qso_start is None:
-            self.qso_start = pending[3] * 15 + 0.5
+            self.qso_start = pending[3] * self.protocol.period + self.protocol.tx_offset
         self.last_sent_slot = pending[3]
         self.last_sent_stage = pending[1]
         if pending[1] == "ack73" and self.ack_resume is not None:
@@ -487,6 +496,7 @@ class Sequencer:
         end = time.time()
         identity = (
             f"{self.settings['callsign']}|{self.partner}|{self.dial}|{int(self.start)}"
+            + ("|FT4" if self.protocol.name == "FT4" else "")
         )
         qso = {
             "id": hashlib.sha256(identity.encode()).hexdigest()[:24],
@@ -495,7 +505,8 @@ class Sequencer:
             "own_grid": self.settings["grid"],
             "grid": self.grid,
             "dial": self.dial,
-            "band": next((n for n, f in BANDS if f == self.dial), ""),
+            "band": next((n for n, f in self.protocol.bands if f == self.dial), ""),
+            "mode": self.protocol.name,
             "start": self.qso_start or self.start,
             "end": end,
             "sent": self.sent,

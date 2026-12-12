@@ -10,20 +10,9 @@ import time
 
 import numpy as np
 
-BANDS = (
-    ("160m", 1840000),
-    ("80m", 3573000),
-    ("60m", 5357000),
-    ("40m", 7074000),
-    ("30m", 10136000),
-    ("20m", 14074000),
-    ("17m", 18100000),
-    ("15m", 21074000),
-    ("12m", 24915000),
-    ("10m", 28074000),
-    ("6m", 50313000),
-    ("2m", 144174000),
-)
+from digital import protocol, FT8
+
+BANDS = FT8.bands
 
 
 def decoder_path():
@@ -35,9 +24,10 @@ def decoder_path():
     )
 
 
-def decode(pcm, executable=None, details=False):
+def decode(pcm, executable=None, details=False, mode="FT8"):
+    spec = protocol(mode)
     result = subprocess.run(
-        [str(executable or decoder_path())],
+        [str(executable or decoder_path())] + (["FT4"] if spec.name == "FT4" else []),
         input=pcm,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -164,7 +154,8 @@ class History:
 
 
 class Decoder:
-    def __init__(self, rate=48000):
+    def __init__(self, rate=48000, mode="FT8"):
+        self.protocol = protocol(mode)
         if rate not in (12000, 48000):
             raise ValueError("Unsupported capture rate")
         self.rate = rate
@@ -209,7 +200,9 @@ class Decoder:
             self.last_result = ""
             self.last_decoded_slot = None
             self.status = (
-                "Waiting for complete 15s cycle" if active else "Waiting for radio"
+                f"Waiting for complete {self.protocol.period:g}s cycle"
+                if active
+                else "Waiting for radio"
             )
 
     def feed(self, pcm, now=None):
@@ -274,12 +267,15 @@ class Decoder:
                 reduced = np.clip(filtered[phase::4], -32768, 32767).astype("<i2")
                 times = start + (phase + np.arange(len(reduced)) * 4) / self.rate
             self.count += len(samples)
-            for slot in np.unique((times // 15).astype(np.int64)):
-                selected = reduced[(times >= slot * 15) & (times < (slot + 1) * 15)]
+            for slot in np.unique((times // self.protocol.period).astype(np.int64)):
+                selected = reduced[
+                    (times >= slot * self.protocol.period)
+                    & (times < (slot + 1) * self.protocol.period)
+                ]
                 if self.slot != slot:
                     if self.slot is not None and self.complete and self.parts:
                         data = b"".join(self.parts)
-                        if len(data) >= 179900 * 2:
+                        if len(data) >= round(self.protocol.period * 12000 - 100) * 2:
                             try:
                                 self.jobs.put_nowait((self.generation, self.slot, data))
                             except queue.Full:
@@ -287,24 +283,30 @@ class Decoder:
                     self.slot = int(slot)
                     self.parts = []
                     self.early_sent = False
-                    self.complete = start <= slot * 15 + 0.02
+                    self.complete = start <= slot * self.protocol.period + 0.02
                 if self.complete:
                     self.parts.append(selected.tobytes())
                     captured = sum(map(len, self.parts))
-                    self.progress = min(1, captured / 360000)
-                    if not self.early_sent and captured >= 336000:
+                    self.progress = min(1, captured / (self.protocol.period * 24000))
+                    if not self.early_sent and captured >= round(
+                        self.protocol.early_decode * 24000
+                    ):
                         try:
                             self.jobs.put_nowait(
                                 (
                                     self.generation,
                                     self.slot,
-                                    b"".join(self.parts)[:336000],
+                                    b"".join(self.parts)[
+                                        : round(self.protocol.early_decode * 24000)
+                                    ],
                                 )
                             )
                             self.early_sent = True
                         except queue.Full:
                             pass
-                    self.status = self.last_result or "Receiving 15s cycle"
+                    self.status = (
+                        self.last_result or f"Receiving {self.protocol.period:g}s cycle"
+                    )
 
     def work(self):
         while not self.closed.is_set():
@@ -313,7 +315,11 @@ class Decoder:
             except queue.Empty:
                 continue
             try:
-                found = decode(pcm, details=True)
+                found = decode(
+                    pcm,
+                    details=True,
+                    **({"mode": "FT4"} if self.protocol.name == "FT4" else {}),
+                )
                 with self.lock:
                     if generation == self.generation and self.active:
                         self.last_decoded_slot = slot

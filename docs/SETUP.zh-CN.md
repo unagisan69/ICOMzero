@@ -194,3 +194,7 @@ CW 解码仅接收，不会自动发报或记录 CW QSO。相邻电台干扰、R
 从 GitHub Releases 下载 **icomzero-desktop_0.18.0-1_arm64.deb**，在 ARM64 Debian 上使用 `sudo apt install ./icomzero-desktop_0.18.0-1_arm64.deb` 安装，然后从桌面应用菜单启动 ICOMzero。桌面版与 Cardputer 版安装包不同，请选文件名带 **desktop** 的版本。
 
 键盘为主要操作方式：↑/↓ 浏览菜单、日志或 FT8/CW 历史；←/→ 在 Radio 中调谐；Ctrl+↑/↓ 缩放；Ctrl+←/→ 音量；Ctrl+M 静音；Ctrl+Enter 全屏；Ctrl+Q 退出。轨迹球点击是可选方式。文本输入可直接使用句点等标点；共享设置表单支持方向键移动光标及 Ctrl+V 粘贴。桌面版使用系统默认音频输出，设置和日志仍保存在 `~/.config/icomzero/`。完整安装、迁移和按键说明见上面的 uConsole 文档。
+
+## FT4（0.23.0 起）
+
+Cardputer 主菜单选择 **FT4**；uConsole 在 **FT8 / FT4** 页面使用模式选择框。FT4 同样支持手动 CQ/回复、Auto CQ、Auto CQ POTA、POTA Hunt、排队呼叫和日志。切换协议会停止发射，不会自动重新启用 TX。FT4 使用 7.5 秒周期，40m 默认频率为 7.0475 MHz，20m 为 14.080 MHz；请先选择对应波段。日志按实际模式保存，隐藏已通联台站按当前波段和模式分别处理。POTA Hunt 完成 QSO 后保持启用并立即继续监听。

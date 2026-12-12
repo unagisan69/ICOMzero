@@ -117,6 +117,7 @@ class AutoCQ:
             self.emit(
                 event,
                 mode=self.mode,
+                digital_mode=s.protocol.name,
                 dial_hz=s.dial,
                 tx_audio_hz=s.hz,
                 stage=s.stage,
@@ -149,7 +150,7 @@ class AutoCQ:
         self.attempted.clear()
         self.fallback_used.clear()
         self.hunt_waiting = False
-        self.started_slot = int(time.time() // 15)
+        self.started_slot = int(time.time() // self.sequence.protocol.period)
         self.stop_reason = ""
         self.finished_no_response = False
         self.sequence.cq(dial, tag="POTA" if mode == "pota_cq" else "")
@@ -217,11 +218,17 @@ class AutoCQ:
 
     def _prune(self, now):
         for call, message in list(self.queue.items()):
-            if now - message.slot * 15 > 120 or call in self.completed:
+            if (
+                now - message.slot * self.sequence.protocol.period > 120
+                or call in self.completed
+            ):
                 del self.queue[call]
                 self.record("queue_expired", call=call, rx_slot=message.slot)
         for call, message in list(self.cqs.items()):
-            if now - message.slot * 15 > 90 or call in self.completed:
+            if (
+                now - message.slot * self.sequence.protocol.period > 90
+                or call in self.completed
+            ):
                 del self.cqs[call]
 
     def _monitor(self, reason, rest=True):
@@ -362,7 +369,7 @@ class AutoCQ:
 
     def _after_contact(self, reason, now):
         if self.mode == "pota":
-            self._monitor(reason)
+            self._monitor(reason, rest=reason != "qso_complete")
             return
         self.hunt_waiting = False
         if not self._queued(now):
@@ -459,7 +466,7 @@ class AutoCQ:
             and call != s.partner
             and (s.partner or s.last_sent_slot is None)
             and call not in self.completed
-            and 0 <= time.time() - message.slot * 15 <= 120
+            and 0 <= time.time() - message.slot * self.sequence.protocol.period <= 120
             and (
                 re.fullmatch(r"[A-R]{2}[0-9]{2}", extra)
                 or re.fullmatch(r"[+-][0-9]{2}", extra)
@@ -518,7 +525,7 @@ class AutoCQ:
             text=message.text,
             rx_slot=message.slot,
             rx_slot_utc=datetime.fromtimestamp(
-                message.slot * 15, timezone.utc
+                message.slot * self.sequence.protocol.period, timezone.utc
             ).isoformat(),
             rx_audio_hz=message.hz,
             snr_db=message.snr,
@@ -551,7 +558,7 @@ class AutoCQ:
             return self._queued(now)
         if s.last_sent_slot is None:
             return False
-        ready = now >= (s.last_sent_slot + 2) * 15 or (
+        ready = now >= (s.last_sent_slot + 2) * s.protocol.period or (
             decoded_slot is not None and decoded_slot >= s.last_sent_slot + 1
         )
         if not ready:
@@ -613,7 +620,9 @@ class AutoCQ:
                 text=pending[2],
                 tx_slot=pending[3],
                 audio_start_utc=datetime.fromtimestamp(
-                    pending[3] * 15 + 0.5, timezone.utc
+                    pending[3] * self.sequence.protocol.period
+                    + self.sequence.protocol.tx_offset,
+                    timezone.utc,
                 ).isoformat(),
             )
         return pending

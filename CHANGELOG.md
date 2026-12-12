@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0 — 2026-12-12
+
+- Keep POTA Hunt armed and resume monitoring immediately after a successful QSO. Retain the rest/cooldown after unanswered attempts; never restart after an RF or clock fault.
+- Add FT4 reception and transmission on both platforms, with 7.5-second UTC periods, 5.04-second 4-GFSK audio, FT4 band defaults, manual exchanges, Auto CQ, Auto CQ POTA, POTA Hunt, caller queues and the same TX protection.
+- Add a dedicated FT4 Cardputer menu entry and an FT8/FT4 selector on uConsole. Switching protocols stops TX and rebuilds capture/sequence state. Log FT4 as MFSK/FT4 ADIF and separate worked contacts by band and mode.
+
 ## 0.22.0 — 2026-12-12
 
 - Fix POTA Hunt ignoring an addressed RR73/RRR after its direct R-report. Send 73 in the next opposite period and save the QSO only after successful final transmission. Preserve an unknown received report as blank in ADIF and note the abbreviated exchange. Repeated acknowledgments get another 73 without duplicate logging.

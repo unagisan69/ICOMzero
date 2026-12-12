@@ -11,6 +11,7 @@ import subprocess
 import threading
 import time
 from radio import FT8_RATE
+from digital import protocol, Protocol
 from ft8qso import Sequencer, waveform, finalize_contact
 from ft8log import load_settings, directory
 from ft8auto import AutoCQ, SessionLog
@@ -193,6 +194,11 @@ class Station:
         self.receiver = receiver
         self.decoder = decoder
         self.audio_rate = getattr(decoder, "rate", FT8_RATE)
+        self.protocol = (
+            decoder.protocol
+            if isinstance(getattr(decoder, "protocol", None), Protocol)
+            else protocol("FT8")
+        )
         self.logbook = logbook
         self.commands = queue.Queue()
         self.closed = threading.Event()
@@ -207,7 +213,10 @@ class Station:
         self.clock_ok = False
         self.qso_revision = 0
         self.saved_qso = None
-        self.sequence = Sequencer(load_settings(), self.complete_contact)
+        self.sequence = Sequencer(
+            {**load_settings(), "digital_mode": self.protocol.name},
+            self.complete_contact,
+        )
         self.journal = None
         self.auto = AutoCQ(self.sequence, self.audit, self.previously_worked)
         self.sounds = Sounds(
@@ -233,7 +242,7 @@ class Station:
         band = next(
             (
                 name
-                for name, hz in BANDS
+                for name, hz in self.protocol.bands
                 if hz == (self.sequence.dial if dial is None else dial)
             ),
             "",
@@ -359,7 +368,7 @@ class Station:
                     except OSError:
                         self.receiver.stop_tx()
             for item in deferred_tx[:]:
-                if time.time() >= item[0] * 15:
+                if time.time() >= item[0] * self.protocol.period:
                     self.decoder.record_tx(item[1], item[2], item[3])
                     deferred_tx.remove(item)
             try:
@@ -419,7 +428,10 @@ class Station:
                         raise ValueError("This radio cannot transmit")
                     if not self.receiver.busy() or self.receiver.frequency != dial:
                         raise ValueError("Wait for the radio connection")
-                    self.sequence.settings = load_settings()
+                    self.sequence.settings = {
+                        **load_settings(),
+                        "digital_mode": self.protocol.name,
+                    }
                     if action in ("auto_cq", "auto_cq_pota", "pota_hunt"):
                         self.journal = SessionLog()
                         self.auto.start(
@@ -439,7 +451,9 @@ class Station:
                         from ft8qso import call_fields
 
                         if self.previously_worked(call_fields(value)[0], dial):
-                            raise ValueError("Already worked FT8 on this band")
+                            raise ValueError(
+                                "Already worked " + self.protocol.name + " on this band"
+                            )
                         self.sequence.reply(value, dial, self.decoder.snapshot()[0])
                     self.receiver.command(
                         "ft8_power", int(self.sequence.settings["tx_power_w"])
@@ -582,7 +596,14 @@ class Station:
                     )
                     if key not in cache:
                         try:
-                            cache[key] = waveform(*key)
+                            cache[key] = waveform(
+                                *key,
+                                **(
+                                    {"mode": "FT4"}
+                                    if self.protocol.name == "FT4"
+                                    else {}
+                                ),
+                            )
                             if len(cache) > 12:
                                 # Auto CQ may resume from next() at the slot
                                 # boundary. Keep its prebuilt CQ across partners.
@@ -601,7 +622,7 @@ class Station:
                 ):
                     previous_decoded = self.decoder.last_decoded_slot
                     phase_ready = (
-                        previous_decoded == int(time.time() // 15) - 1
+                        previous_decoded == int(time.time() // self.protocol.period) - 1
                         or self.sequence.last_sent_slot is None
                     )
                     try:
@@ -629,7 +650,8 @@ class Station:
                                 continue
                             job = self.receiver.queue_tx(
                                 cache[key],
-                                pending[3] * 15 + 0.5,
+                                pending[3] * self.protocol.period
+                                + self.protocol.tx_offset,
                                 self.sequence.dial,
                                 message=pending[2],
                             )

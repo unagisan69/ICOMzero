@@ -148,3 +148,5 @@ The uConsole port has been checked with native keyboard-driven menu/log navigati
 Other ARM64 Debian desktop systems may work but have not received the same physical-device validation. The native frontend uses the available display area for additional decode/log rows and native controls.
 
 **Auto CQ POTA** in FT8 repeatedly calls `CQ POTA` and handles inbound callers and queued replies without hunting other CQs. Stop it with Stop TX. POTA Hunt now acknowledges direct RR73/RRR exchanges with 73 and logs after successful TX, leaving undecoded received reports blank.
+
+Use the protocol selector in **FT8 / FT4** to choose FT4. Switching stops TX and rebuilds the digital session. All existing CQ, Auto CQ, Auto CQ POTA, POTA Hunt and logging actions use the selected protocol. POTA Hunt stays armed and immediately resumes monitoring after a successful QSO.
