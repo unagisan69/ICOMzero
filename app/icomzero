@@ -1401,7 +1401,8 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                 and not rx.radio_state.get("ptt")
                 and not rx.radio_state.get("ptt_pending")
             ):
-                station.action("tune", dial=dial)
+                if not rx.radio_state.get("tx_fault"):
+                    station.action("tune", dial=dial)
                 pending_autotune = False
             receiving = (
                 configured

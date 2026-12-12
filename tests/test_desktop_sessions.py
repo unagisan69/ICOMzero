@@ -117,6 +117,27 @@ class SessionsTests(unittest.TestCase):
         self.assertEqual(manager.history.messages[0].text, "CQ W1AW FN31")
         station.action.assert_called_once_with("tune", dial=7074000)
 
+    def test_band_change_with_fault_keeps_receive_and_does_not_auto_tune(self):
+        manager, rx, decoder, station, _ = self.engine()
+        manager.rx, manager.mode = rx, "ft8"
+        manager.decoder, manager.station, manager.revision = decoder, station, 1
+        rx.radio_state["tx_fault"] = "Automatic tuner failed"
+        manager.set_band(14074000)
+        rx.tune.assert_called_with(14074000)
+        rx.frequency = 14074000
+        station.action.reset_mock()
+        with patch(
+            "desktop_session.load_settings",
+            return_value={"callsign": "K1ABC", "hide_worked": False},
+        ):
+            manager.tick()
+        self.assertTrue(manager.ready)
+        self.assertFalse(manager.pending_tune)
+        self.assertEqual(rx.radio_state["tx_fault"], "Automatic tuner failed")
+        self.assertFalse(
+            any(c.args[0] == "tune" for c in station.action.call_args_list)
+        )
+
     def test_reconnection_does_not_restart_automatic_tuner(self):
         manager, rx, decoder, station, _ = self.engine()
         manager.rx = rx

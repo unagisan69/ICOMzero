@@ -250,7 +250,8 @@ class Sessions:
             and not rx.radio_state.get("ptt")
             and not rx.radio_state.get("ptt_pending")
         ):
-            self.station.action("tune", dial=self.dial)
+            if not rx.radio_state.get("tx_fault"):
+                self.station.action("tune", dial=self.dial)
             self.pending_tune = False
         if prepared and not rx.radio_state.get("ptt") and not self.ready:
             self.decoder.activate()

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.6 — 2026-12-12
+
+- Require confirmed completion and fresh RX/PTT readback from the same Icom tuner cycle before reporting success or failure. Clear prior-cycle activity/completion markers when starting a tuner cycle. Keep receive-only band changes available with latched RF warnings, skipping automatic tuning until the warning is cleared.
+
 ## 0.23.5 — 2026-12-12
 
 - Snap spectrum/waterfall click tuning to the selected 100/500/1000 Hz step on uConsole. Activating CW decoding enables receive audio and clears mute on both platforms while preserving the selected volume.
