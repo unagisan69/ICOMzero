@@ -71,13 +71,91 @@ class HuntTests(unittest.TestCase):
             )
         )
 
-    def test_early_ack_does_not_invent_received_report_or_log(self):
+    def test_direct_ack_sends_73_then_logs_without_inventing_report(self):
+        from ft8log import adif
+
+        for ack in ("RR73", "RRR"):
+            with self.subTest(ack=ack):
+                self.setUp_exchange()
+                self.rx(103, f"K1ABC W1AW {ack}")
+                self.assertEqual(self.seq.stage, "73")
+                self.assertIsNone(self.seq.received)
+                self.assertFalse(self.saved)
+                self.assertEqual(self.tx(104)[2], "W1AW K1ABC 73")
+                self.assertEqual(len(self.saved), 1)
+                self.assertIsNone(self.saved[0]["received"])
+                self.assertNotIn("RST_RCVD", adif(self.saved[0]))
+                self.assertIn(
+                    "incoming signal report not decoded", self.saved[0]["comment"]
+                )
+                self.assertEqual(self.seq.stage, "monitor")
+
+    def setUp_exchange(self):
+        self.now.return_value = 1500.0
+        self.saved.clear()
+        self.seq.completed_contacts.clear()
+        self.auto.start(7074000, mode="pota")
         self.rx(101, "CQ POTA W1AW FN31")
         self.tx(102)
-        self.rx(103, "K1ABC W1AW RRR")
-        self.assertIsNone(self.seq.received)
+
+    def test_abbreviated_qso_is_durable_and_queued_for_both_log_services(self):
+        import json
+        import os
+        import tempfile
+        from ft8log import Logbook, save_settings
+
+        self.setUp_exchange()
+        self.rx(103, "K1ABC W1AW RR73")
+        self.tx(104)
+        qso = self.saved[0]
+        with tempfile.TemporaryDirectory() as root, patch.dict(
+            os.environ, {"XDG_CONFIG_HOME": root}
+        ):
+            save_settings(
+                {**self.seq.settings, "wavelog_enabled": True, "qrz_enabled": True}
+            )
+            with patch("ft8log.threading.Thread"):
+                book = Logbook()
+                try:
+                    self.assertTrue(book.add(qso))
+                    self.assertFalse(book.add(qso))
+                    with book.db() as db:
+                        payload, text = db.execute(
+                            "SELECT payload,adif FROM qsos"
+                        ).fetchone()
+                        states = dict(
+                            db.execute("SELECT service,state FROM deliveries")
+                        )
+                    self.assertIsNone(json.loads(payload)["received"])
+                    self.assertNotIn("RST_RCVD", text)
+                    self.assertEqual(states, {"wavelog": "pending", "qrz": "pending"})
+                finally:
+                    book.close()
+
+    def test_ack_for_another_station_does_not_complete(self):
+        self.setUp_exchange()
+        self.rx(103, "W2XYZ W1AW RR73")
         self.assertEqual(self.seq.stage, "rreport")
         self.assertFalse(self.saved)
+
+    def test_failed_final_73_does_not_log(self):
+        self.setUp_exchange()
+        self.rx(103, "K1ABC W1AW RR73")
+        self.now.return_value = 104 * 15 + 0.05
+        pending = self.auto.next()
+        self.auto.transmitted(pending, False, "test failure")
+        self.assertFalse(self.saved)
+        self.assertFalse(self.auto.active)
+
+    def test_repeat_rr73_after_completed_hunt_gets_73_without_second_log(self):
+        self.setUp_exchange()
+        self.rx(103, "K1ABC W1AW RR73")
+        self.tx(104)
+        self.rx(105, "K1ABC W1AW RR73")
+        self.assertTrue(self.seq.prepare_ack())
+        self.assertEqual(self.tx(106)[2], "W1AW K1ABC 73")
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.seq.stage, "monitor")
 
     def test_actual_report_and_ack_complete_contact_then_monitor(self):
         self.rx(101, "CQ POTA W1AW FN31")
@@ -133,3 +211,82 @@ class AutoPolicy(unittest.TestCase):
         self.assertEqual(len(texts), 11)
         for call in calls:
             self.assertEqual(sum(t.startswith(call + " ") for t in texts), 2)
+
+
+class PotaCQTests(unittest.TestCase):
+    def setUp(self):
+        self.clock = patch("time.time", return_value=1500.0)
+        self.now = self.clock.start()
+        self.addCleanup(self.clock.stop)
+        self.saved, self.events = [], []
+        self.seq = Sequencer(
+            {**DEFAULTS, "callsign": "K1ABC", "grid": "FN42AB"}, self.saved.append
+        )
+        self.auto = AutoCQ(self.seq, lambda e, **kw: self.events.append((e, kw)))
+        self.auto.start(7074000, mode="pota_cq")
+
+    def rx(self, slot, text):
+        self.now.return_value = (slot + 1) * 15 - 0.4
+        self.auto.receive(Message(slot, 1650, text, -12))
+
+    def tx(self, slot):
+        self.now.return_value = slot * 15 + 0.05
+        self.auto.prepare()
+        pending = self.auto.next()
+        self.assertIsNotNone(pending)
+        self.auto.transmitted(pending, True)
+        return pending
+
+    def test_keeps_calling_tagged_cq_without_hunting_other_cqs(self):
+        for slot in (100, 102, 104, 106):
+            self.assertEqual(self.tx(slot)[2], "CQ POTA K1ABC FN42")
+            self.rx(slot + 1, "CQ POTA W1AW FN31")
+            self.rx(slot + 1, "CQ W2XYZ FN32")
+        self.assertTrue(self.auto.active)
+        self.assertFalse(self.auto.cqs)
+        self.assertFalse(any(e == "target_selected" for e, _ in self.events))
+        self.auto.stop("manual stop")
+        self.assertIsNone(self.auto.next(1620.05))
+
+    def test_caller_completes_and_next_queued_caller_is_answered(self):
+        self.tx(100)
+        self.rx(101, "K1ABC W1AW FN31")
+        self.rx(101, "K1ABC W2XYZ FN32")
+        self.assertIn("W2XYZ", self.auto.queue)
+        self.assertEqual(self.tx(102)[2], "W1AW K1ABC -12")
+        self.rx(103, "K1ABC W1AW R-10")
+        self.assertEqual(self.tx(104)[2], "W1AW K1ABC RRR")
+        self.rx(105, "K1ABC W1AW RR73")
+        self.assertEqual(self.tx(106)[2], "W1AW K1ABC 73")
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.seq.partner, "W2XYZ")
+
+    def test_contact_timeout_returns_to_tagged_cq(self):
+        self.tx(100)
+        self.rx(101, "K1ABC W1AW FN31")
+        for slot in (102, 104, 106, 108):
+            self.tx(slot)
+        self.assertEqual(self.tx(110)[2], "CQ POTA K1ABC FN42")
+        self.assertTrue(self.auto.active)
+
+    def test_worked_station_addressing_us_is_still_answered(self):
+        self.auto.worked = lambda call: True
+        self.tx(100)
+        self.rx(101, "K1ABC W1AW FN31")
+        self.assertEqual(self.seq.partner, "W1AW")
+        self.assertEqual(self.seq.stage, "report")
+
+    def test_successful_contact_resumes_pota_cq_and_repeated_ack_is_deduped(self):
+        self.tx(100)
+        self.rx(101, "K1ABC W1AW FN31")
+        self.tx(102)
+        self.rx(103, "K1ABC W1AW R-10")
+        self.tx(104)
+        self.rx(105, "K1ABC W1AW RR73")
+        self.tx(106)
+        self.assertEqual(self.seq.message, "CQ POTA K1ABC FN42")
+        self.rx(107, "K1ABC W1AW RR73")
+        self.assertTrue(self.seq.prepare_ack())
+        self.assertEqual(self.tx(108)[2], "W1AW K1ABC 73")
+        self.assertEqual(len(self.saved), 1)
+        self.assertEqual(self.seq.message, "CQ POTA K1ABC FN42")

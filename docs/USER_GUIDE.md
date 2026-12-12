@@ -110,7 +110,11 @@ Stations addressing you during another contact enter a **FIFO caller queue**. Re
 
 **POTA Hunt**, in the FT8 menu, stays in receive-only monitoring until it hears an eligible **CQ POTA** or **CQ SOTA**. It does not transmit its own CQ or a grid-first call: its first reply is the requested **R±dB** report using the decoded SNR, e.g. `W1AW K1ABC R-12`. It follows the activator’s audio offset and opposite UTC period. Each stage gets three unanswered transmission attempts (RRR gets four); an advancing report resets the counter. After completion or exhaustion it rests for 15 seconds, then monitors again; a failed activator has a 60-second cooldown. Already completed stations are skipped for the session. The footer keeps the armed dot without a POTA label, and the menu changes to **Stop POTA Hunt**. Stop Transmit, exit, band/settings changes and RF/clock/connection faults stop monitoring as well as TX. Session journals include the mode, rest and target decisions.
 
-POTA Hunt’s direct R-report start still requires a real report from the other station before a QSO can be logged. An early RRR/RR73 without that report is not treated as a completed contact; reports are never invented. Actual report replies advance through the existing RRR/73 logic and local/Wavelog/QRZ logging.
+After POTA Hunt successfully sends its direct R-report, an addressed RRR/RR73 advances to 73 even when the activator skipped a numeric report. The QSO is saved only after our 73 finishes successfully. An unknown received report stays blank (RST_RCVD is omitted from ADIF), with an explanatory comment; reports are never invented. Actual numeric reports are retained when decoded. Repeated RRR/RR73 after completion gets another 73 without a duplicate QSO.
+
+### Auto CQ POTA
+
+Choose **Auto CQ POTA** to repeatedly send `CQ POTA CALL GRID` on your configured Even/Odd period until stopped. It answers stations calling you, queues callers heard during another exchange, and resumes CQ POTA after completion or four unanswered attempts at a contact stage. It never selects or answers another station’s CQ. Hide previous contacts still allows replies from worked stations. Stop Transmit, exit, band/settings changes and RF/clock/connection faults stop this mode; it never starts automatically. Session journals identify this mode as `pota_cq`.
 
 ### Notifications and journals
 

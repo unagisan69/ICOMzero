@@ -1228,6 +1228,7 @@ def ft8_ui(lcd, keyboard):
     next_repeat = 0
     menu_items = [
         "Auto CQ",
+        "Auto CQ POTA",
         "Bands",
         "Call CQ",
         "POTA Hunt",
@@ -1472,6 +1473,8 @@ def ft8_ui(lcd, keyboard):
                             items[menu_items.index("Call CQ")] = "Reply / continue"
                         if panel == "menu" and getattr(station, "auto_active", False) and getattr(station, "automation_label", "AUTO") == "AUTO":
                             items[menu_items.index("Auto CQ")] = "Stop Auto CQ" + (f" ({station.queued_count} queued)" if getattr(station, "queued_count", 0) else "")
+                        if panel == "menu" and getattr(station, "auto_active", False) and getattr(station, "automation_label", "AUTO") == "CQ POTA":
+                            items[menu_items.index("Auto CQ POTA")] = "Stop Auto CQ POTA"
                         if panel == "menu" and getattr(station, "auto_active", False) and getattr(station, "automation_label", "AUTO") == "POTA":
                             items[menu_items.index("POTA Hunt")] = "Stop POTA Hunt"
                     elif panel == "sync":
@@ -1729,6 +1732,15 @@ def ft8_ui(lcd, keyboard):
                                     station.action("auto_cq", dial=dial)
                                     history.follow_bottom()
                                     notify("Auto CQ: 1 CQ, then up to 5 targets")
+                                panel = None
+                            elif action == "Auto CQ POTA":
+                                if getattr(station, "auto_active", False) and getattr(station, "automation_label", "AUTO") == "CQ POTA":
+                                    stop_tx()
+                                    notify("Auto CQ POTA stopped")
+                                else:
+                                    station.action("auto_cq_pota", dial=dial)
+                                    history.follow_bottom()
+                                    notify("CQ POTA: callers only, until stopped")
                                 panel = None
                             elif action == "POTA Hunt":
                                 if getattr(station, "auto_active", False) and getattr(station, "automation_label", "AUTO") == "POTA":

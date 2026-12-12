@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <math.h>
 #include <ft8/message.h>
 #include <ft8/encode.h>
@@ -90,7 +91,11 @@ int main(int argc, char **argv) {
     int rate = argc == 4 ? atoi(argv[3]) : 48000;
     if (!(frequency >= 200 && frequency <= 2800) || (rate != 12000 && rate != 48000)) return 2;
     char to[14], de[14], extra[7], tail;
-    if (sscanf(argv[1], "%13s %13s %6s %c", to, de, extra, &tail) != 3) return 2;
+    if (strncmp(argv[1], "CQ POTA ", 8) == 0) {
+        /* CQ plus its directed modifier is one standard FT8 callsign field. */
+        strcpy(to, "CQ POTA");
+        if (sscanf(argv[1] + 8, "%13s %6s %c", de, extra, &tail) != 2) return 2;
+    } else if (sscanf(argv[1], "%13s %13s %6s %c", to, de, extra, &tail) != 3) return 2;
     ftx_message_t msg;
     if (ftx_message_encode_std(&msg, NULL, to, de, extra) != FTX_MESSAGE_RC_OK) return 3;
     uint8_t tones[79];

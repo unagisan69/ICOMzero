@@ -136,6 +136,8 @@ class AutoCQ:
             raise OSError("Auto CQ log failed; TX stopped") from error
 
     def start(self, dial, mode="auto"):
+        if mode not in ("auto", "pota", "pota_cq"):
+            raise ValueError("Unknown automation mode")
         self.mode = mode
         self.pota_cooldown.clear()
         self.rest_until = 0
@@ -150,7 +152,7 @@ class AutoCQ:
         self.started_slot = int(time.time() // 15)
         self.stop_reason = ""
         self.finished_no_response = False
-        self.sequence.cq(dial)
+        self.sequence.cq(dial, tag="POTA" if mode == "pota_cq" else "")
         self.sequence.repeat_limit = self.sequence.timeout_seconds = None
         self.active = True
         if mode == "pota":
@@ -158,8 +160,16 @@ class AutoCQ:
         self.record(
             "session_start",
             policy={
-                "own_cqs": 0 if mode == "pota" else self.own_cq_limit,
-                "cq_targets": "continuous" if mode == "pota" else self.target_limit,
+                "own_cqs": (
+                    "until_stopped"
+                    if mode == "pota_cq"
+                    else (0 if mode == "pota" else self.own_cq_limit)
+                ),
+                "cq_targets": (
+                    0
+                    if mode == "pota_cq"
+                    else ("continuous" if mode == "pota" else self.target_limit)
+                ),
                 "target_calls": 3 if mode == "pota" else 2,
                 "contact_stage_attempts": 3 if mode == "pota" else 4,
                 "cq_max_age_s": 90,
@@ -260,7 +270,9 @@ class AutoCQ:
 
     def _restart_cq(self, reason):
         self.record("cq_resume", reason=reason, completed_partner=self.sequence.partner)
-        self.sequence.cq(self.sequence.dial)
+        self.sequence.cq(
+            self.sequence.dial, tag="POTA" if self.mode == "pota_cq" else ""
+        )
         self.sequence.repeat_limit = self.sequence.timeout_seconds = None
         self.cq_count = self.contact_count = 0
         self.hunt_waiting = False
@@ -323,6 +335,9 @@ class AutoCQ:
     def _hunt_next(self, now):
         if self._queued(now):
             return
+        if self.mode == "pota_cq":
+            self._restart_cq("pota_cq_resume")
+            return
         self._prune(now)
         candidates = sorted(
             (
@@ -378,8 +393,13 @@ class AutoCQ:
             return
         s = self.sequence
         if s.queue_ack(message):
-            self.record("repeat_73_queued", text=message.text, rx_slot=message.slot,
-                        rx_audio_hz=message.hz, snr_db=message.snr)
+            self.record(
+                "repeat_73_queued",
+                text=message.text,
+                rx_slot=message.slot,
+                rx_audio_hz=message.hz,
+                snr_db=message.snr,
+            )
             return
         if s.ack_resume is not None:
             return
@@ -399,7 +419,7 @@ class AutoCQ:
             valid
             and call != s.partner
             and self.worked(call)
-            and not (self.mode == "auto" and addressed_to_us)
+            and not (self.mode in ("auto", "pota_cq") and addressed_to_us)
         ):
             self.cqs.pop(call, None)
             self.queue.pop(call, None)
@@ -410,7 +430,12 @@ class AutoCQ:
                 call=call,
             )
             return
-        if eligible and message.text.startswith("CQ ") and call not in self.completed:
+        if (
+            eligible
+            and self.mode != "pota_cq"
+            and message.text.startswith("CQ ")
+            and call not in self.completed
+        ):
             previous = self.cqs.get(call)
             if previous is None or (message.slot, message.snr) > (
                 previous.slot,
@@ -531,11 +556,19 @@ class AutoCQ:
         )
         if not ready:
             return False
-        if s.stage == "cq" and self.cq_count >= self.own_cq_limit:
+        if (
+            s.stage == "cq"
+            and self.mode != "pota_cq"
+            and self.cq_count >= self.own_cq_limit
+        ):
             self.record("own_cq_exhausted")
             self._hunt_next(now)
             return True
-        limit = 4 if s.stage == "rrr" else (3 if self.mode == "pota" else (2 if self.hunt_waiting else 4))
+        limit = (
+            4
+            if s.stage == "rrr"
+            else (3 if self.mode == "pota" else (2 if self.hunt_waiting else 4))
+        )
         if s.stage != "cq" and self.contact_count >= limit:
             hunting = self.hunt_waiting
             self.record(
@@ -543,12 +576,14 @@ class AutoCQ:
                 reason=(
                     "4_unanswered_rrr_acknowledgments"
                     if s.stage == "rrr"
-                    else "3_unanswered_attempts"
-                    if self.mode == "pota"
                     else (
-                        "2_unanswered_target_calls"
-                        if hunting
-                        else "4_unanswered_attempts"
+                        "3_unanswered_attempts"
+                        if self.mode == "pota"
+                        else (
+                            "2_unanswered_target_calls"
+                            if hunting
+                            else "4_unanswered_attempts"
+                        )
                     )
                 ),
             )

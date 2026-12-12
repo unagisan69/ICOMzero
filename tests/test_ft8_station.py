@@ -43,6 +43,7 @@ class Waveforms(unittest.TestCase):
     def test_standard_messages_round_trip(self):
         for text in (
             "CQ K1ABC FN42",
+            "CQ POTA K1ABC FN42",
             "W1AW K1ABC FN42",
             "W1AW K1ABC -12",
             "W1AW K1ABC R-12",
@@ -343,7 +344,8 @@ class UserInterface(unittest.TestCase):
         key(15)
         key(45)
         key(45)
-        key(28)  # Tab -> Call CQ (after Auto CQ and Bands).
+        key(45)
+        key(28)  # Tab -> Call CQ (after both Auto CQ modes and Bands).
         key(1)
         read, write = os.pipe()
         try:

@@ -327,7 +327,7 @@ class PowerAndDisplay(unittest.TestCase):
 
 
 class SelectedMenus(unittest.TestCase):
-    def run_menu(self, manual=False, auto=False, pota=False, fault=False, initial=7074000, choose=False, sync=False):
+    def run_menu(self, manual=False, auto=False, pota_cq=False, pota=False, fault=False, initial=7074000, choose=False, sync=False):
         from PIL import ImageFont
 
         module = runpy.run_path(
@@ -402,9 +402,9 @@ class SelectedMenus(unittest.TestCase):
             def close(self):
                 pass
 
-        keys = [33, 15] + ([45] * 7 if manual else [45] * (3 if pota else (0 if auto else 2))) + [28]
+        keys = [33, 15] + ([45] * 8 if manual else [45] * (4 if pota else (1 if pota_cq else (0 if auto else 3)))) + [28]
         if sync:
-            keys = [15] + [45] * 4 + [28] + [45] * 8 + [28, 28, 1, 1, 1]
+            keys = [15] + [45] * 5 + [28] + [45] * 8 + [28, 28, 1, 1, 1]
         if initial not in (7074000, 14074000):
             keys = [28, 1] if choose else [15, 1]
         if manual:
@@ -467,6 +467,10 @@ class SelectedMenus(unittest.TestCase):
         actions, _ = self.run_menu(fault=True)
         self.assertTrue(any(args[0] == "clear_fault" for args, _ in actions))
         self.assertFalse(any(args[0] in ("cq", "reply", "auto_cq", "pota_hunt") for args, _ in actions))
+
+    def test_auto_cq_pota_menu_action_is_accessible(self):
+        actions, _ = self.run_menu(pota_cq=True)
+        self.assertTrue(any(args[0] == "auto_cq_pota" for args, _ in actions))
 
     def test_pota_hunt_menu_action_remains_accessible(self):
         actions, _ = self.run_menu(pota=True)

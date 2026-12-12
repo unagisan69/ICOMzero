@@ -246,7 +246,7 @@ class Station:
 
     @property
     def automation_label(self):
-        return "POTA" if self.auto.mode == "pota" else "AUTO"
+        return {"pota": "POTA", "pota_cq": "CQ POTA"}.get(self.auto.mode, "AUTO")
 
     @property
     def queued_count(self):
@@ -293,7 +293,10 @@ class Station:
         return added
 
     def action(self, action, value=None, dial=7074000):
-        if action in ("cq", "reply", "auto_cq", "pota_hunt") and self.tuning:
+        if (
+            action in ("cq", "reply", "auto_cq", "auto_cq_pota", "pota_hunt")
+            and self.tuning
+        ):
             self.status = "Wait for automatic tuning"
             return
         self.version += 1
@@ -307,7 +310,7 @@ class Station:
             self.active = False
             self.tuning = False
             self.status = "Transmit stopped"
-        elif action in ("cq", "reply", "auto_cq", "pota_hunt"):
+        elif action in ("cq", "reply", "auto_cq", "auto_cq_pota", "pota_hunt"):
             self.active = True
 
     def run(self):
@@ -417,10 +420,13 @@ class Station:
                     if not self.receiver.busy() or self.receiver.frequency != dial:
                         raise ValueError("Wait for the radio connection")
                     self.sequence.settings = load_settings()
-                    if action in ("auto_cq", "pota_hunt"):
+                    if action in ("auto_cq", "auto_cq_pota", "pota_hunt"):
                         self.journal = SessionLog()
                         self.auto.start(
-                            dial, mode="pota" if action == "pota_hunt" else "auto"
+                            dial,
+                            mode={"pota_hunt": "pota", "auto_cq_pota": "pota_cq"}.get(
+                                action, "auto"
+                            ),
                         )
                         self.auto.record(
                             "radio_ready",

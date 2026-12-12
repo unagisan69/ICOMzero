@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 — 2026-12-12
+
+- Fix POTA Hunt ignoring an addressed RR73/RRR after its direct R-report. Send 73 in the next opposite period and save the QSO only after successful final transmission. Preserve an unknown received report as blank in ADIF and note the abbreviated exchange. Repeated acknowledgments get another 73 without duplicate logging.
+- Add Auto CQ POTA on Cardputer and uConsole: repeatedly send CQ POTA until stopped, work and queue addressed callers, then resume CQ POTA. Never hunt other stations’ CQs. Keep existing TX safety checks and private session journals.
+
 ## 0.21.0 — 2026-12-09
 
 - Add Radio-only microphone PTT: hold P on Cardputer or uConsole, or hold the native desktop Talk button. Cardputer uses its built-in capture device; uConsole requires a USB microphone and never falls back to a speaker monitor. Mic level is adjustable and saved.

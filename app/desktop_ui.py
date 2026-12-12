@@ -946,6 +946,7 @@ class DesktopApp:
         )
         for label, action in (
             ("Auto CQ", "auto_cq"),
+            ("Auto CQ POTA", "auto_cq_pota"),
             ("Call CQ", "cq"),
             ("POTA Hunt", "pota_hunt"),
             ("Tune antenna", "tune"),
@@ -1029,7 +1030,7 @@ class DesktopApp:
         if action == "reply" and message is None:
             raise ValueError("Select a received decode to reply")
         if (
-            action in ("auto_cq", "pota_hunt")
+            action in ("auto_cq", "auto_cq_pota", "pota_hunt")
             and self.sessions.station
             and self.sessions.station.auto_active
         ):

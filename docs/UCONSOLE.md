@@ -146,3 +146,5 @@ The existing `make package APPBUILDER=/path/to/AppBuilder` target still builds t
 The uConsole port has been checked with native keyboard-driven menu/log navigation and text entry, live Icom receive audio, frequency/scope telemetry, spectrum zoom and disconnect cleanup. DSP/protocol and FT8 waveform checks run in the automated suite. No over-the-air test transmission was needed for the port; entering FT8 normally can start its existing automatic tuner sequence, so use the same antenna/clock/RF precautions as on Cardputer.
 
 Other ARM64 Debian desktop systems may work but have not received the same physical-device validation. The native frontend uses the available display area for additional decode/log rows and native controls.
+
+**Auto CQ POTA** in FT8 repeatedly calls `CQ POTA` and handles inbound callers and queued replies without hunting other CQs. Stop it with Stop TX. POTA Hunt now acknowledges direct RR73/RRR exchanges with 73 and logs after successful TX, leaving undecoded received reports blank.

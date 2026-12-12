@@ -187,6 +187,7 @@ class Sequencer:
         self.serial = 0
         self.final_seen = False
         self.allow_unprompted_report = False
+        self.reportless_ack = False
         self.last_sent_slot = None
         self.last_sent_stage = None
         self.qso_start = None
@@ -217,6 +218,7 @@ class Sequencer:
         self.start = time.time()
         self.final_seen = False
         self.allow_unprompted_report = False
+        self.reportless_ack = False
         self.last_sent_slot = None
         self.last_sent_stage = None
         self.qso_start = None
@@ -227,12 +229,12 @@ class Sequencer:
         self.message = f"{self.partner} {self.settings['callsign']} {extra}"
         self.status = "Next: " + self.message
 
-    def cq(self, dial):
+    def cq(self, dial, tag=""):
         self.begin(dial)
         self.parity = int(self.settings["cq_period"] == "Odd")
         self.stage = "cq"
         self.hz = tx_frequency(self.settings)
-        self.message = f"CQ {self.settings['callsign']} {self.settings['grid'][:4]}"
+        self.message = f"CQ {'POTA ' if tag == 'POTA' else ''}{self.settings['callsign']} {self.settings['grid'][:4]}"
         self.status = "Next: " + self.message
 
     def reply(self, message, dial, history=()):
@@ -313,9 +315,14 @@ class Sequencer:
         """A completed station may have missed our final 73; never log it again."""
         parts = m.text.split()
         now = time.time()
-        if (m.local_tx or len(parts) != 3 or parts[0] != self.settings["callsign"]
-                or parts[2] not in ("RRR", "RR73") or m.key in self.seen
-                or not 0 <= now - m.slot * 15 <= 120):
+        if (
+            m.local_tx
+            or len(parts) != 3
+            or parts[0] != self.settings["callsign"]
+            or parts[2] not in ("RRR", "RR73")
+            or m.key in self.seen
+            or not 0 <= now - m.slot * 15 <= 120
+        ):
             return False
         completed = self.completed_contacts.get(parts[1])
         if completed is None or completed[0] != self.dial or now - completed[1] > 600:
@@ -404,8 +411,13 @@ class Sequencer:
             self.set_message("rrr", "RRR")
         elif extra in ("RRR", "RR73") and self.stage in ("rreport", "rrr"):
             if self.allow_unprompted_report and self.received is None:
-                self.status = "Waiting for actual signal report"
-                return
+                # Hunt deliberately starts with R±nn. An activator may go
+                # straight to RR73, so there is no incoming numeric report.
+                # Require our R-report to have actually completed, acknowledge
+                # them, and preserve the missing report rather than invent it.
+                if self.last_sent_stage != "rreport" or self.sent is None:
+                    return
+                self.reportless_ack = True
             self.final_seen = True
             self.set_message("73", "73")
         elif (
@@ -462,7 +474,14 @@ class Sequencer:
             self.status = "Waiting for " + (self.partner or "reply")
 
     def finish(self):
-        if self.sent is None or self.received is None or not self.final_seen:
+        if (
+            self.sent is None
+            or not self.final_seen
+            or (
+                self.received is None
+                and not (self.allow_unprompted_report and self.reportless_ack)
+            )
+        ):
             self.stop("Incomplete contact; not logged")
             return
         end = time.time()
@@ -482,6 +501,10 @@ class Sequencer:
             "sent": self.sent,
             "received": self.received,
         }
+        if self.received is None:
+            qso["comment"] = (
+                "POTA Hunt direct R-report acknowledged; incoming signal report not decoded."
+            )
         added = self.complete(qso)
         self.completed_contacts[self.partner] = (self.dial, end)
         if len(self.completed_contacts) > 64:
