@@ -1742,7 +1742,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                                 else:
                                     station.action("auto_cq", dial=dial)
                                     history.follow_bottom()
-                                    notify("Auto CQ: 1 CQ, then up to 5 targets")
+                                    notify("Auto CQ: 2 CQs, then up to 5 targets")
                                 panel = None
                             elif action == "Auto CQ POTA":
                                 if getattr(station, "auto_active", False) and getattr(station, "automation_label", "AUTO") == "CQ POTA":

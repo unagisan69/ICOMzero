@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 — 2026-12-12
+
+- Send two unanswered own CQs in Auto CQ before hunting other CQs or ending on an empty band, in both FT8 and FT4. Answer a caller immediately if one replies earlier.
+- Give FT8 and FT4 separate uConsole sidebar tabs, with an armed/TX dot on the active protocol. Use Ctrl+1–5 and Ctrl+Tab for navigation. Protocol changes stop the previous digital session; Log and Settings remain non-interrupting.
+
 ## 0.23.0 — 2026-12-12
 
 - Keep POTA Hunt armed and resume monitoring immediately after a successful QSO. Retain the rest/cooldown after unanswered attempts; never restart after an RF or clock fault.

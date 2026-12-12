@@ -96,7 +96,7 @@ class AutoCQ:
         self.worked = worked
         self.active = False
         self.mode = "auto"
-        self.own_cq_limit = 1
+        self.own_cq_limit = 2
         self.target_limit = 5
         self.rest_until = 0
         self.pota_cooldown = {}

@@ -41,7 +41,7 @@ The package installs its own launcher, icon, Python modules and native FT8 helpe
 
 | Key | Action |
 | --- | --- |
-| **Ctrl+1 / 2 / 3 / 4** | Radio / FT8 / Log / Settings |
+| **Ctrl+1 / 2 / 3 / 4 / 5** | Radio / FT8 / FT4 / Log / Settings |
 | **Ctrl+Tab** | Cycle tabs |
 | **Tab / Shift+Tab** | Move keyboard focus between controls |
 | **↑ / ↓** | Browse tables and lists, select FT8 decodes, or scroll CW history |
@@ -54,7 +54,7 @@ The package installs its own launcher, icon, Python modules and native FT8 helpe
 | **Ctrl+Enter** or **F11** | Toggle fullscreen |
 | **Ctrl+Q** | Quit with normal receiver/transmitter cleanup |
 | **S** | Open Settings from Radio |
-| **B** | Focus the band selector in Radio or FT8 |
+| **B** | Focus the band selector in Radio, FT8 or FT4 |
 | **M** | Cycle mode in Radio |
 | **W** | CW decoder toggle in Radio |
 | **N** | Noise reduction, if supported |
@@ -149,4 +149,4 @@ Other ARM64 Debian desktop systems may work but have not received the same physi
 
 **Auto CQ POTA** in FT8 repeatedly calls `CQ POTA` and handles inbound callers and queued replies without hunting other CQs. Stop it with Stop TX. POTA Hunt now acknowledges direct RR73/RRR exchanges with 73 and logs after successful TX, leaving undecoded received reports blank.
 
-Use the protocol selector in **FT8 / FT4** to choose FT4. Switching stops TX and rebuilds the digital session. All existing CQ, Auto CQ, Auto CQ POTA, POTA Hunt and logging actions use the selected protocol. POTA Hunt stays armed and immediately resumes monitoring after a successful QSO.
+Use the separate **FT4** sidebar tab to choose FT4. Switching stops TX and rebuilds the digital session. All existing CQ, Auto CQ, Auto CQ POTA, POTA Hunt and logging actions use the selected protocol. POTA Hunt stays armed and immediately resumes monitoring after a successful QSO.

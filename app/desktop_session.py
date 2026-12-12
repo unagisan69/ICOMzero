@@ -26,6 +26,7 @@ class Sessions:
         self.mode = None
         self.desired_view = None
         self.digital_mode = "FT8"
+        self.desired_protocol = "FT8"
         self.switching = False
         self.error = ""
         self.worker = None
@@ -43,8 +44,16 @@ class Sessions:
         self.lock = threading.RLock()
 
     def select_view(self, view):
-        # Log and Settings are presentation-only. They never stop a session.
-        if view in ("radio", "ft8"):
+        # Log/Settings never own session lifetimes. Digital tabs select the
+        # protocol but still share one explicitly armed radio connection.
+        if view in ("ft8", "ft4"):
+            self.desired_protocol = view.upper()
+            self.desired_view = "ft8"
+            if self.switching:
+                return
+            self.set_digital_mode(self.desired_protocol)
+            view = "ft8"
+        if view == "radio":
             self.desired_view = view
         if (
             view in ("radio", "ft8")
@@ -161,6 +170,14 @@ class Sessions:
         if self.desired_view and self.mode and self.desired_view != self.mode:
             self.switch(self.desired_view)
             return
+        if (
+            self.mode == "ft8"
+            and self.desired_view == "ft8"
+            and self.digital_mode
+            != getattr(self, "desired_protocol", self.digital_mode)
+        ):
+            self.set_digital_mode(self.desired_protocol)
+            return
         rx = self.rx
         if self.mode == "radio":
             mode = rx.radio_state.get("mode")
@@ -273,6 +290,7 @@ class Sessions:
         protocol(name)
         if self.switching:
             raise ValueError("Wait for the current connection change")
+        self.desired_protocol = name
         if self.digital_mode == name:
             return
         self.stop_tx()

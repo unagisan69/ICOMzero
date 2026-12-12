@@ -155,7 +155,9 @@ class FT4Sequence(unittest.TestCase):
         self.auto.start(7047500)
         self.tx(200)
         self.rx(201, "CQ W1AW FN31")
-        self.assertEqual(self.tx(202)[2], "W1AW K1ABC FN42")
+        self.assertEqual(self.tx(202)[2], "CQ K1ABC FN42")
+        self.rx(203, "CQ W1AW FN31")
+        self.assertEqual(self.tx(204)[2], "W1AW K1ABC FN42")
 
     def test_worked_filters_keep_ft8_and_ft4_separate(self):
         with tempfile.TemporaryDirectory() as root:
@@ -249,3 +251,68 @@ class FT4Transport(unittest.TestCase):
         self.assertTrue(job.success)
         self.assertFalse(state["keyed"])
         self.assertEqual(b"".join(packets), pcm)
+
+
+class AutoCQMinimum(unittest.TestCase):
+    def test_empty_band_gets_two_cqs_before_stopping_in_both_protocols(self):
+        for name, period, dial in (("FT8", 15, 7074000), ("FT4", 7.5, 7047500)):
+            with self.subTest(mode=name), patch(
+                "time.time", return_value=1500.0
+            ) as now:
+                seq = Sequencer({**SETTINGS, "digital_mode": name}, lambda _: None)
+                events = []
+                auto = AutoCQ(seq, lambda e, **kw: events.append((e, kw)))
+                auto.start(dial)
+                slot = int(1500 // period)
+                for i in range(2):
+                    now.return_value = (slot + i * 2) * period + 0.05
+                    auto.prepare()
+                    p = auto.next()
+                    self.assertIsNotNone(p)
+                    self.assertTrue(p[2].startswith("CQ "))
+                    auto.transmitted(p, True)
+                    self.assertTrue(auto.active)
+                now.return_value = (slot + 4) * period + 0.05
+                auto.prepare()
+                self.assertFalse(auto.active)
+                self.assertEqual(sum(e == "tx_end" for e, _ in events), 2)
+
+
+class SeparateDigitalTabs(unittest.TestCase):
+    def manager(self):
+        from desktop_session import Sessions
+        from types import SimpleNamespace
+
+        s = Sessions({"Receiver": Mock()}, Mock())
+        s.mode = "ft8"
+        s.rx = Mock()
+        s.station = Mock()
+        s.switch = Mock()
+        return s
+
+    def test_ft4_tab_switches_protocol_and_log_settings_do_not_interrupt(self):
+        s = self.manager()
+        s.select_view("ft4")
+        self.assertEqual(s.digital_mode, "FT4")
+        s.switch.assert_called_once_with("ft8")
+        s.station.action.assert_called_once_with("stop")
+        s.switch.reset_mock()
+        s.station.action.reset_mock()
+        for view in ("log", "settings", "ft4"):
+            s.select_view(view)
+        s.switch.assert_not_called()
+        s.station.action.assert_not_called()
+        s.select_view("ft8")
+        self.assertEqual(s.digital_mode, "FT8")
+        s.switch.assert_called_once_with("ft8")
+
+    def test_protocol_choice_during_handoff_is_applied_after_completion(self):
+        s = self.manager()
+        s.switching = True
+        s.select_view("ft4")
+        self.assertEqual(s.digital_mode, "FT8")
+        self.assertEqual(s.desired_protocol, "FT4")
+        s.switching = False
+        s.tick()
+        self.assertEqual(s.digital_mode, "FT4")
+        s.switch.assert_called_once_with("ft8")

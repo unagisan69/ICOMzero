@@ -40,10 +40,10 @@ ICOMzero connects a **Cardputer Zero running the stock M5Stack Debian image** or
 Download the **desktop ARM64 package** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest), then install it on the uConsole:
 
 ```sh
-sudo apt install ./icomzero-desktop_0.23.0-1_arm64.deb
+sudo apt install ./icomzero-desktop_0.23.1-1_arm64.deb
 ```
 
-Open **ICOMzero** from the desktop menu. The native desktop interface has crisp system fonts, a full-width spectrum/waterfall, and persistent **Radio · FT8 · Log · Settings** navigation in a left sidebar. View or sync Log and browse Settings while Radio or FT8 continues. Switching Radio ↔ FT8 hands off the radio connection. **Ctrl+1–4** selects tabs and **Ctrl+Space** stops TX from any tab. The window opens maximized and remains resizable. Hold **P** or the **Talk** button for Radio voice PTT with a USB microphone. The interface is keyboard-first: **↑/↓ navigate**, **←/→ tune**, **Ctrl+↑/↓ zoom**, **Ctrl+←/→ volume**, **Ctrl+M mute**. Click the spectrum/waterfall to tune; its history stays aligned while retuning. Green/red band-edge guides show Region 2 boundaries. The CW pane is resizable, expandable and toggleable. Desktop alerts report saved QSOs and errors. Trackball navigation is optional. **Ctrl+Enter** toggles fullscreen; **Ctrl+Q** quits safely. Profiles and logs use the same private format as Cardputer.
+Open **ICOMzero** from the desktop menu. The native desktop interface has crisp system fonts, a full-width spectrum/waterfall, and persistent **Radio · FT8 · FT4 · Log · Settings** navigation in a left sidebar. View or sync Log and browse Settings while Radio or FT8 continues. Switching Radio ↔ FT8 hands off the radio connection. **Ctrl+1–5** selects tabs and **Ctrl+Space** stops TX from any tab. The window opens maximized and remains resizable. Hold **P** or the **Talk** button for Radio voice PTT with a USB microphone. The interface is keyboard-first: **↑/↓ navigate**, **←/→ tune**, **Ctrl+↑/↓ zoom**, **Ctrl+←/→ volume**, **Ctrl+M mute**. Click the spectrum/waterfall to tune; its history stays aligned while retuning. Green/red band-edge guides show Region 2 boundaries. The CW pane is resizable, expandable and toggleable. Desktop alerts report saved QSOs and errors. Trackball navigation is optional. **Ctrl+Enter** toggles fullscreen; **Ctrl+Q** quits safely. Profiles and logs use the same private format as Cardputer.
 
 [Installation, full controls and migration →](docs/UCONSOLE.md)
 
@@ -54,7 +54,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.23.0-1_arm64.deb
+sudo apt install ./icomzero_0.23.1-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)
@@ -130,13 +130,13 @@ Measured RF output can differ from the power setting. Network-polled SWR/ALC pro
 
 | Mode | Behavior |
 | --- | --- |
-| **Auto CQ** | Send one own CQ, then try up to five eligible strong recent CQ stations twice each if unanswered. Advancing exchanges allow four unanswered attempts per stage. |
+| **Auto CQ** | Send two own CQs, then try up to five eligible strong recent CQ stations twice each if unanswered. Advancing exchanges allow four unanswered attempts per stage. |
 | **Caller queue** | Queue stations answering during another exchange, then give fresh queued callers priority after the current contact. |
 | **Auto CQ POTA** | Repeatedly call CQ POTA and work inbound callers without CQ hunting, until stopped. |
 | **POTA Hunt** | Monitor POTA/SOTA CQs, reply with a direct R-report, allow three unanswered attempts per stage, then rest and resume monitoring. |
 | **Session journals** | Keep private timestamped decodes, frequencies, decisions, queue events, TX outcomes and stop reasons for later review. |
 
-Choose **FT4** on the Cardputer main menu, or select **FT4** in the uConsole **FT8 / FT4** tab. Both protocols offer the same manual CQ/reply, Auto CQ, Auto CQ POTA, POTA Hunt and caller-queue controls. FT4 uses 7.5-second UTC periods and its own band frequencies; logged and hidden worked stations are separated by mode. POTA Hunt keeps monitoring immediately after a successful QSO.
+Choose **FT4** on the Cardputer main menu, or choose the separate **FT4** sidebar tab on uConsole. Both protocols offer the same manual CQ/reply, Auto CQ, Auto CQ POTA, POTA Hunt and caller-queue controls. FT4 uses 7.5-second UTC periods and its own band frequencies; logged and hidden worked stations are separated by mode. POTA Hunt keeps monitoring immediately after a successful QSO.
 
 Automation starts only when you explicitly select it. Stop Transmit, exit, relevant setting/band changes and faults stop it; a fault does not automatically restart a session.
 

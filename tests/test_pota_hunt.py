@@ -194,7 +194,7 @@ class HuntTests(unittest.TestCase):
 
 
 class AutoPolicy(unittest.TestCase):
-    def test_one_own_cq_then_five_distinct_targets_twice_each(self):
+    def test_two_own_cqs_then_five_distinct_targets_twice_each(self):
         now = [1500.0]
         events = []
         seq = Sequencer(
@@ -206,7 +206,7 @@ class AutoPolicy(unittest.TestCase):
             p = auto.next(1500.05)
             auto.transmitted(p, True)
             calls = ["W1AAA", "W2BBB", "W3CCC", "W4DDD", "W5EEE"]
-            for slot in range(101, 123):
+            for slot in range(101, 125):
                 now[0] = slot * 15 + 0.05
                 if slot % 2:
                     for i, call in enumerate(calls):
@@ -218,12 +218,12 @@ class AutoPolicy(unittest.TestCase):
                     p = auto.next()
                     if p:
                         auto.transmitted(p, True)
-            now[0] = 124 * 15 + 0.05
+            now[0] = 126 * 15 + 0.05
             auto.prepare()
             self.assertFalse(auto.active)
         texts = [kw["text"] for e, kw in events if e == "tx_scheduled"]
-        self.assertEqual(sum(t.startswith("CQ ") for t in texts), 1)
-        self.assertEqual(len(texts), 11)
+        self.assertEqual(sum(t.startswith("CQ ") for t in texts), 2)
+        self.assertEqual(len(texts), 12)
         for call in calls:
             self.assertEqual(sum(t.startswith(call + " ") for t in texts), 2)
 
