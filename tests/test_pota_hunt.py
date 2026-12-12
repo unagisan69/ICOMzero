@@ -31,12 +31,38 @@ class HuntTests(unittest.TestCase):
         self.auto.transmitted(p, True)
         return p
 
-    def test_monitor_never_calls_cq_or_answers_ordinary_cq(self):
+    def test_ordinary_cq_uses_standard_exchange_and_hunt_keeps_running(self):
+        self.rx(101, "CQ W1AW FN31")
+        self.assertEqual(self.tx(102)[2], "W1AW K1ABC FN42")
+        self.assertFalse(self.seq.allow_unprompted_report)
+        self.rx(103, "K1ABC W1AW -10")
+        self.assertEqual(self.tx(104)[2], "W1AW K1ABC R-12")
+        self.rx(105, "K1ABC W1AW RR73")
+        self.assertEqual(self.tx(106)[2], "W1AW K1ABC 73")
+        self.assertEqual(len(self.saved), 1)
+        self.assertTrue(self.auto.active)
+        self.assertEqual(self.seq.stage, "monitor")
+        self.assertFalse(
+            any(
+                e == "tx_scheduled" and kw["text"].startswith("CQ ")
+                for e, kw in self.events
+            )
+        )
+
+    def test_tagged_activator_has_priority_over_ordinary_cq(self):
+        self.rx(101, "CQ W1AW FN31", 10)
+        self.rx(101, "CQ POTA W2XYZ FN32", -20)
+        self.auto.prepare()
+        self.assertEqual(self.seq.partner, "W2XYZ")
+        self.assertEqual(self.seq.stage, "rreport")
+
+    def test_worked_activator_does_not_prevent_answering_ordinary_station(self):
+        self.auto.worked = lambda call: call == "W2XYZ"
+        self.rx(101, "CQ POTA W2XYZ FN32")
         self.rx(101, "CQ W1AW FN31")
         self.auto.prepare()
-        self.assertEqual(self.seq.stage, "monitor")
-        self.assertIsNone(self.auto.next(1530.05))
-        self.assertTrue(self.auto.active)
+        self.assertEqual(self.seq.partner, "W1AW")
+        self.assertEqual(self.seq.stage, "grid")
 
     def test_activation_starts_direct_rreport_at_opposite_period(self):
         for tag in ("POTA", "SOTA"):

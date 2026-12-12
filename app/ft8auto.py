@@ -262,16 +262,15 @@ class AutoCQ:
             (
                 m
                 for call, m in self.cqs.items()
-                if activation_cq(m)
-                and call not in self.completed
+                if call not in self.completed
                 and not self.worked(call)
                 and now >= self.pota_cooldown.get(call, 0)
             ),
-            key=lambda m: (m.slot, m.snr),
+            key=lambda m: (activation_cq(m), m.slot, m.snr),
             reverse=True,
         )
         for message in candidates:
-            if self._target(message, "pota"):
+            if self._target(message, "pota" if activation_cq(message) else "hunt"):
                 return True
         return False
 

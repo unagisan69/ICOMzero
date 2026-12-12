@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.23.3 — 2026-12-12
+
+- Let POTA Hunt answer ordinary CQs as well as POTA/SOTA activators in FT8 and FT4. Prioritize tagged activators; use the standard grid/report exchange for ordinary CQs and retain the direct R-report for POTA/SOTA. Keep retry limits, worked filtering, continued monitoring and fault stops.
+
 ## 0.23.2 — 2026-12-12
 
 - Use ICOMzero and the app version as the comment on automatically logged FT8/FT4 QSOs, including POTA Hunt. Remove the direct R-report explanation from the exported comment; unknown reports remain blank. Existing records and user-entered manual comments are preserved.
