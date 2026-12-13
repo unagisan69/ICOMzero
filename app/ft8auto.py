@@ -98,6 +98,10 @@ class AutoCQ:
         self.mode = "auto"
         self.own_cq_limit = 2
         self.target_limit = 5
+        self.target_attempts = 2
+        self.exchange_attempts = 4
+        self.hunt_attempts = 3
+        self.indefinite = False
         self.rest_until = 0
         self.pota_cooldown = {}
         self.cq_count = self.contact_count = 0
@@ -139,6 +143,16 @@ class AutoCQ:
     def start(self, dial, mode="auto"):
         if mode not in ("auto", "pota", "pota_cq"):
             raise ValueError("Unknown automation mode")
+        from ft8log import validate_digital, DEFAULTS
+
+        validate_digital(self.sequence.settings)
+        prefs = {**DEFAULTS, **self.sequence.settings}
+        self.own_cq_limit = int(prefs["auto_cq_count"])
+        self.target_limit = int(prefs["auto_target_count"])
+        self.target_attempts = int(prefs["auto_target_attempts"])
+        self.exchange_attempts = int(prefs["auto_exchange_attempts"])
+        self.hunt_attempts = int(prefs["hunt_attempts"])
+        self.indefinite = prefs["auto_indefinite"]
         self.mode = mode
         self.pota_cooldown.clear()
         self.rest_until = 0
@@ -171,8 +185,14 @@ class AutoCQ:
                     if mode == "pota_cq"
                     else ("continuous" if mode == "pota" else self.target_limit)
                 ),
-                "target_calls": 3 if mode == "pota" else 2,
-                "contact_stage_attempts": 3 if mode == "pota" else 4,
+                "target_calls": (
+                    self.hunt_attempts if mode == "pota" else self.target_attempts
+                ),
+                "contact_stage_attempts": (
+                    self.hunt_attempts if mode == "pota" else self.exchange_attempts
+                ),
+                "rrr_attempts": self.exchange_attempts,
+                "indefinite": self.indefinite,
                 "cq_max_age_s": 90,
                 "queue_max_age_s": 120,
                 "queue_limit": 16,
@@ -365,7 +385,11 @@ class AutoCQ:
                 self.fallback_used.append(call)
                 self.record("fallback_attempt", call=call, ranking="snr_then_recency")
                 return
-        self.stop("Auto CQ ended: no replies / fresh CQ targets", no_response=True)
+        if self.mode == "auto" and self.indefinite:
+            self.record("round_restarted", reason="no_replies_or_fresh_targets")
+            self._restart_cq("indefinite_loop")
+        else:
+            self.stop("Auto CQ ended: no replies / fresh CQ targets", no_response=True)
 
     def _after_contact(self, reason, now):
         if self.mode == "pota":
@@ -566,9 +590,17 @@ class AutoCQ:
             self._hunt_next(now)
             return True
         limit = (
-            4
+            self.exchange_attempts
             if s.stage == "rrr"
-            else (3 if self.mode == "pota" else (2 if self.hunt_waiting else 4))
+            else (
+                self.hunt_attempts
+                if self.mode == "pota"
+                else (
+                    self.target_attempts
+                    if self.hunt_waiting
+                    else self.exchange_attempts
+                )
+            )
         )
         if s.stage != "cq" and self.contact_count >= limit:
             hunting = self.hunt_waiting
@@ -577,21 +609,21 @@ class AutoCQ:
             self.record(
                 "contact_abandoned",
                 reason=(
-                    "4_unanswered_rrr_acknowledgments"
+                    f"{self.exchange_attempts}_unanswered_rrr_acknowledgments"
                     if s.stage == "rrr"
                     else (
-                        "3_unanswered_attempts"
+                        f"{self.hunt_attempts}_unanswered_attempts"
                         if self.mode == "pota"
                         else (
-                            "2_unanswered_target_calls"
+                            f"{self.target_attempts}_unanswered_target_calls"
                             if hunting
-                            else "4_unanswered_attempts"
+                            else f"{self.exchange_attempts}_unanswered_attempts"
                         )
                     )
                 ),
             )
             if self.mode == "pota":
-                self._monitor("3_unanswered_attempts")
+                self._monitor(f"{self.hunt_attempts}_unanswered_attempts")
             elif hunting:
                 self._hunt_next(now)
             else:

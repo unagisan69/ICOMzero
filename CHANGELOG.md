@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.0 — 2026-12-13
+
+- Add a dedicated FT8/FT4 preferences page with keyboard-operable toggle switches on uConsole and compact switches on Cardputer. Toggle hiding worked contacts on the current band/mode, showing all decodes versus CQ/own conversations, and indefinite Auto CQ. Keep direct callers, local TX and retained just-completed exchanges visible under worked filtering.
+- Configure CQ calls per round, fallback target count (zero for CQ-only), calls per target, exchange-stage attempts and POTA Hunt attempts. Snapshot automation preferences at start, preserve existing defaults, validate input bounds, and include the chosen policy in private session journals. Indefinite Auto CQ repeats rounds and retries eligible fresh targets until stopped; POTA Hunt continues monitoring activators, Auto CQ POTA remains callers-only, and RF/clock protections remain active.
+
 ## 0.26.1 — 2026-12-13
 
 - Place POTA Hunt beside Auto CQ. Keep Hunt monitoring POTA/SOTA CQs only, without falling back to unsolicited ordinary CQ targets. Still answer direct callers, including non-activators and hidden worked stations, and queue callers during an exchange. Preserve monitoring after a contact or bounded unsuccessful attempts, for FT8 and FT4 on both platforms.

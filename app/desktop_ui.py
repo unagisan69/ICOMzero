@@ -20,6 +20,8 @@ from ft8log import (
     load_settings,
     save_settings,
     validate_station,
+    validate_digital,
+    DIGITAL_LIMITS,
     report_text,
     test_service,
 )
@@ -1606,6 +1608,65 @@ class DesktopApp:
         self.decorate(dialog)
         first.focus_set()
 
+    def toggle_switch(self, parent, text, variable, command=None):
+        """Keyboard-first switch with a visible on/off track and focus ring."""
+        frame = self.ttk.Frame(parent)
+        switch = self.tk.Canvas(
+            frame,
+            width=56,
+            height=28,
+            background=BG,
+            highlightthickness=0,
+            takefocus=True,
+            cursor="hand2",
+        )
+        switch.pack(side="left", padx=(0, 10))
+        label = self.label(frame, text)
+        label.pack(side="left")
+
+        def draw(*_):
+            enabled = bool(variable.get())
+            switch.delete("all")
+            switch.create_line(
+                13,
+                14,
+                41,
+                14,
+                width=20,
+                capstyle="round",
+                fill=GREEN if enabled else "#40515b",
+            )
+            x = 41 if enabled else 13
+            switch.create_oval(
+                x - 8, 6, x + 8, 22, fill=BG if enabled else TEXT, outline=""
+            )
+            if switch.focus_get() is switch:
+                switch.create_rectangle(1, 1, 54, 26, outline=TEXT)
+
+        def flip(_=None):
+            variable.set(not variable.get())
+            if command:
+                self.safe(command)
+            return "break"
+
+        switch.bind("<Button-1>", lambda event: (switch.focus_set(), flip(event))[-1])
+        label.bind("<Button-1>", flip)
+        for key in ("<space>", "<Return>"):
+            switch.bind(key, flip)
+        switch.bind("<FocusIn>", draw)
+        switch.bind("<FocusOut>", draw)
+        variable.trace_add("write", draw)
+        draw()
+        return frame
+
+    def save_digital(self, notify=True):
+        settings = load_settings()
+        settings.update({key: var.get() for key, var in self.digital_vars.items()})
+        validate_digital(settings)
+        save_settings(settings)
+        if notify:
+            self.notify("Digital preferences saved · automation applies next start")
+
     def build_settings(self):
         tk, ttk = self.tk, self.ttk
         frame = self.frames["settings"]
@@ -1613,10 +1674,12 @@ class DesktopApp:
         self.settings_tabs.pack(fill="both", expand=True)
         radio = ttk.Frame(self.settings_tabs, padding=16)
         station = ttk.Frame(self.settings_tabs, padding=16)
+        digital = ttk.Frame(self.settings_tabs, padding=16)
         logging = ttk.Frame(self.settings_tabs, padding=16)
         for child, title in (
             (radio, "Radio profiles"),
-            (station, "Station & digital"),
+            (station, "Station"),
+            (digital, "FT8 / FT4"),
             (logging, "Logging & updates"),
         ):
             self.settings_tabs.add(child, text=title)
@@ -1699,13 +1762,10 @@ class DesktopApp:
                 else ttk.Entry(station, textvariable=var, width=32)
             )
             widget.grid(row=row, column=1, sticky="w", pady=7)
-        for row, key, label in (
-            (6, "qso_beep", "QSO saved beep"),
-            (7, "hide_worked", "Hide worked contacts on current band/mode"),
-        ):
+        for row, key, label in ((6, "qso_beep", "QSO saved beep"),):
             var = tk.BooleanVar(value=settings[key])
             self.station_vars[key] = var
-            ttk.Checkbutton(station, text=label, variable=var).grid(
+            self.toggle_switch(station, label, var).grid(
                 row=row, column=0, columnspan=2, sticky="w", pady=6
             )
         self.save_station_button = self.button(
@@ -1720,6 +1780,54 @@ class DesktopApp:
             style="Muted.TLabel",
             wraplength=780,
         ).grid(row=9, column=0, columnspan=3, sticky="w")
+        self.digital_vars = {}
+        display_options = ttk.Frame(digital)
+        display_options.grid(row=0, column=0, sticky="nw", padx=(0, 36))
+        automation = ttk.Frame(digital)
+        automation.grid(row=0, column=1, sticky="nw")
+        self.label(display_options, "Decode visibility", style="Muted.TLabel").pack(
+            anchor="w", pady=(0, 12)
+        )
+        for key, label in (
+            ("hide_worked", "Hide previous contacts on this band/mode"),
+            ("show_all_decodes", "Show all decodes"),
+            ("auto_indefinite", "Auto CQ indefinitely"),
+        ):
+            variable = tk.BooleanVar(value=settings[key])
+            self.digital_vars[key] = variable
+            self.toggle_switch(
+                display_options,
+                label,
+                variable,
+                lambda: self.save_digital(notify=False),
+            ).pack(anchor="w", pady=8)
+        self.label(
+            display_options,
+            "All decodes OFF: show CQs, your conversations and local TX.\nDirect callers remain eligible even when previous contacts are hidden.",
+            style="Muted.TLabel",
+            wraplength=410,
+        ).pack(anchor="w", pady=14)
+        self.label(automation, "Automation attempts", style="Muted.TLabel").grid(
+            row=0, column=0, columnspan=2, sticky="w", pady=(0, 12)
+        )
+        for row, (key, (label, low, high)) in enumerate(DIGITAL_LIMITS.items(), 1):
+            self.label(automation, label).grid(
+                row=row, column=0, sticky="w", pady=7, padx=(0, 16)
+            )
+            variable = tk.StringVar(value=str(settings[key]))
+            self.digital_vars[key] = variable
+            ttk.Spinbox(
+                automation, from_=low, to=high, textvariable=variable, width=5
+            ).grid(row=row, column=1, pady=7)
+        self.button(
+            digital, "Save digital settings", self.save_digital, style="Accent.TButton"
+        ).grid(row=1, column=0, columnspan=2, sticky="w", pady=18)
+        self.label(
+            digital,
+            "Shared by FT8 and FT4. Visibility switches apply immediately; automation changes apply when next started.\nIndefinite Auto CQ repeats CQ/target rounds until stopped. RF and clock protections still apply. Zero targets means CQ-only rounds.",
+            style="Muted.TLabel",
+            wraplength=1000,
+        ).grid(row=2, column=0, columnspan=2, sticky="w")
         self.logging_vars = {}
         fields = (
             ("Wavelog API URL", "wavelog_url"),
