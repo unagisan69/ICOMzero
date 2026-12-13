@@ -16,6 +16,7 @@ from ft8qso import Sequencer, waveform, finalize_contact
 from ft8log import load_settings, directory
 from ft8auto import AutoCQ, SessionLog
 from notifications import Sounds
+from telemetry_recovery import Recovery, telemetry_fault
 
 
 def tuner_result(state, issued, now):
@@ -127,7 +128,7 @@ def clock_synced():
     return clock_health()[0]
 
 
-def record_fault(receiver, reason, job=None):
+def record_fault(receiver, reason, job=None, **details):
     """Private, bounded diagnostics; never store credentials or decoded traffic."""
     try:
         state = receiver.radio_state
@@ -135,6 +136,8 @@ def record_fault(receiver, reason, job=None):
         data = {
             "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "fault": reason,
+            "fault_kind": state.get("tx_fault_kind"),
+            **details,
             "model": state.get("profile", {}).get("model"),
             "frequency": receiver.frequency,
             "power_control": state.get("tx_power"),
@@ -244,6 +247,7 @@ class Station:
         )
         self.journal = None
         self.auto = AutoCQ(self.sequence, self.audit, self.previously_worked)
+        self.recovery = Recovery(receiver, self.sequence, self.recovery_event)
         self.sounds = Sounds(
             lambda: receiver.radio_state.get("ptt") is False
             and not receiver.radio_state.get("ptt_pending")
@@ -277,6 +281,30 @@ class Station:
     @property
     def auto_active(self):
         return self.auto.active
+
+    @property
+    def recovering(self):
+        return self.recovery.paused
+
+    @property
+    def automation_action(self):
+        if self.auto.active:
+            return {"pota": "pota_hunt", "pota_cq": "auto_cq_pota"}.get(
+                self.auto.mode, "auto_cq"
+            )
+        return "cq" if self.sequence.enabled and self.sequence.stage == "cq" else None
+
+    def recovery_event(self, event, **fields):
+        record_fault(
+            self.receiver, fields.get("reason", event), event=event, recovery=fields
+        )
+        if self.auto.active:
+            try:
+                self.auto.record(event, **fields)
+            except OSError:
+                self.receiver.stop_tx()
+                self.sequence.stop("Recovery diagnostics failed; TX stopped")
+                self.recovery.cancel()
 
     @property
     def automation_label(self):
@@ -334,6 +362,7 @@ class Station:
             self.status = "Wait for automatic tuning"
             return
         self.version += 1
+        self.recovery.cancel()
         self.receiver.stop_tx()
         if action in ("stop", "tune", "record_qso"):
             self.receiver.command("tuner_stop")
@@ -402,6 +431,7 @@ class Station:
                     if current != self.version:
                         continue
                     version = current
+                    self.recovery.cancel()
                     if self.auto.active:
                         self.auto.stop("Operator action: " + action)
                     self.settle_auto()
@@ -492,6 +522,52 @@ class Station:
                 self.sequence.stop(str(error))
                 self.status = str(error)
             if version != self.version:
+                continue
+            fault = self.receiver.radio_state.get("tx_fault")
+            if not fault and not self.recovering:
+                self.recovery.blocked = False
+            link_gap = (
+                self.sequence.enabled
+                and self.receiver.busy()
+                and not self.receiver.stop.is_set()
+                and (
+                    self.receiver.frequency is None
+                    or (
+                        self.receiver.radio_state.get("civ_recovering")
+                        and not self.receiver.radio_state.get("tx_ready")
+                    )
+                    or str(getattr(self.receiver, "status", "")).startswith(
+                        "Reconnecting"
+                    )
+                )
+            )
+            if (
+                not self.recovering
+                and not self.recovery.blocked
+                and (telemetry_fault(fault) or (link_gap and not fault))
+            ):
+                self.recovery.start(fault or "Radio control link interrupted")
+                if job is not None:
+                    record_fault(self.receiver, fault or "Control link recovery", job)
+                    if self.auto.active and pending:
+                        self.recovery_event(
+                            "tx_interrupted",
+                            text=pending[2],
+                            tx_slot=pending[3],
+                            reason=fault or "Control link recovery",
+                        )
+                job = pending = None
+                self.tuning = False
+                prepared_at = time.monotonic()
+            if self.recovering:
+                result = self.recovery.tick(self.clock_ok)
+                self.sequence.status = self.recovery.status
+                self.status = self.sequence.status
+                self.active = self.sequence.enabled
+                if result == "recovered":
+                    prepared_at = time.monotonic()
+                    setup_confirmed = bool(self.receiver.radio_state.get("tx_ready"))
+                self.settle_auto()
                 continue
             if (
                 not self.receiver.busy()

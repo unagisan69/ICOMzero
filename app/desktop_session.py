@@ -196,7 +196,18 @@ class Sessions:
             return
         profile = rx.radio_state.get("profile", DEFAULT_PROFILE)
         if self.revision != rx.session_revision:
-            self.stop_tx()
+            from telemetry_recovery import telemetry_fault
+
+            preserve = (
+                self.station
+                and (self.station.recovering is True or self.station.sequence.enabled)
+                and (
+                    not rx.radio_state.get("tx_fault")
+                    or telemetry_fault(rx.radio_state.get("tx_fault"))
+                )
+            )
+            if not preserve:
+                self.stop_tx()
             self.decoder.activate(False, clear=True)
             self.configured = self.ready = self.pending_tune = False
             self.band_required = False

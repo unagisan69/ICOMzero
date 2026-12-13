@@ -115,6 +115,7 @@ class Civ:
         self.voice_restore_retry = 0
         self.protection = Protection(profile, on_state)
         self.fault_applied = False
+        self.auto_clear_pending = False
         self.clear_requested = None
         self.ptt_at = self.tuner_at = 0
         self.stop_retry = 0
@@ -360,6 +361,12 @@ class Civ:
                 self.ptt(False)
                 self.cancel_tuner()
                 self.stop_retry = now + 0.25
+            if self.auto_clear_pending and self.protection.fault_kind not in (
+                None,
+                "telemetry",
+            ):
+                self.clear_requested = None
+                self.auto_clear_pending = False
             if (
                 self.clear_requested is not None
                 and self.ptt_at >= self.clear_requested
@@ -378,7 +385,8 @@ class Civ:
             self.open
             and not self.recovering
             and self.last_control is not None
-            and now - self.last_control > 2
+            and now - self.last_control
+            > (5 if self.protection.started is not None else 2)
         ):
             self.open = False
             self.recovering = True
@@ -494,11 +502,15 @@ class Civ:
                         b"\x1c\x00",
                         b"\x1c\x01",
                     )
+                    if self.protection.waiting:
+                        # Let a delayed bridge drain: omit nonessential power/
+                        # tuner reads rather than flooding it with retries.
+                        queries = (b"\x15\x12", b"\x15\x13", b"\x1c\x00")
                     # One query per 100 ms: each meter is read every 500 ms.
                     # FIFO deduplication avoids moving older queries backwards.
-                    self.schedule(queries[self.meter_index])
+                    self.schedule(queries[self.meter_index % len(queries)])
                     self.meter_index = (self.meter_index + 1) % len(queries)
-                    self.meter_poll = now + 0.1
+                    self.meter_poll = now + (0.2 if self.protection.waiting else 0.1)
                 if (
                     self.requested_power is not None
                     and self.original_power is not None
@@ -601,15 +613,66 @@ class Civ:
                         self.on_state("cw_status", str(error))
                 elif action == "cw_stop":
                     self.cw_keyer.abort(now)
-                elif action == "clear_fault" and self.tx_enabled:
+                elif (
+                    action in ("clear_fault", "clear_telemetry_fault")
+                    and self.tx_enabled
+                ):
+                    if (
+                        action == "clear_telemetry_fault"
+                        and self.protection.fault_kind != "telemetry"
+                    ):
+                        continue
+                    self.auto_clear_pending = action == "clear_telemetry_fault"
                     self.clear_requested = time.monotonic()
                     self.on_state("fault_clear_status", "Waiting for confirmed RX")
                     self.ptt(False)
                     self.cancel_tuner()
                     self.schedule(b"\x1c\x01", urgent=True)
                     self.schedule(b"\x1c\x00", urgent=True)
+                elif action == "telemetry_read" and self.tx_enabled:
+                    for query in (b"\x1c\x00", b"\x1c\x01", b"\x15\x12", b"\x15\x13"):
+                        self.schedule(query)
+                elif action == "refresh_control" and self.tx_enabled:
+                    # Recovery runs receive-only. Reopen only the serial bridge
+                    # first, avoiding needless radio login/session churn.
+                    self.ptt(False)
+                    self.cancel_tuner()
+                    self.open = False
+                    self.recovering = True
+                    self.recovery_fields = {"frequency", "mode"}
+                    self.next_open = 0
+                    self.last_control = now
+                    self.source = self.data_mode = self.data_filter = None
+                    self.controls.clear()
+                    self.tx_poll = self.meter_poll = 0
+                    self.on_state("tx_ready", False)
+                    self.on_state("civ_recovering", True)
+                    self.on_state("civ_recovery_at", now)
+                    for query in (
+                        b"\x03",
+                        b"\x04",
+                        b"\x1c\x00",
+                        b"\x1c\x01",
+                        b"\x15\x12",
+                        b"\x15\x13",
+                    ):
+                        self.schedule(query)
+                elif action == "reconnect_control" and self.tx_enabled:
+                    from radio import ConnectionLost
+
+                    raise ConnectionLost("Refreshing radio telemetry connection")
                 elif action == "tx_fault" and self.tx_enabled:
-                    self.protection.trip(str(value))
+                    reason = str(value)
+                    self.protection.trip(
+                        reason,
+                        kind=(
+                            "telemetry"
+                            if reason.startswith(
+                                ("SWR telemetry lost", "ALC telemetry lost")
+                            )
+                            else "rf"
+                        ),
+                    )
                 elif action == "ft8_power" and self.tx_enabled:
                     self.requested_power = int(value)
                     self.power_target = None

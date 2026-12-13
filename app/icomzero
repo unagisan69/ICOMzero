@@ -1151,6 +1151,7 @@ def ft8_frame(
     fault=None,
     auto_active=False,
     auto_label="AUTO",
+    recovering=False,
     dial_hz=None,
     mode="FT8",
 ):
@@ -1226,8 +1227,10 @@ def ft8_frame(
         (12, 146, 12 + int(progress * 295), 148),
         fill="#f06464" if transmitting else GREEN,
     )
-    draw.rounded_rectangle((228, 151, 311, 169), 5, fill=CARD)
-    draw.text((235, 152), "Tab - Menu", font=display.fonts["small"], fill=WHITE)
+    pending = recovering or bool(meters.get("telemetry_wait"))
+    mode_label = {"AUTO": "Auto CQ", "POTA": "POTA Hunt", "CQ POTA": "CQ POTA"}.get(auto_label, auto_label)
+    draw.rounded_rectangle((228, 151, 311, 169), 5, fill=("#715522" if pending else "#285c43") if auto_active else CARD)
+    draw.text((235, 152), mode_label if auto_active else ("Retrying…" if recovering else "Tab - Menu"), font=display.fonts["small"], fill=WHITE)
     if armed or transmitting:
         draw.ellipse((10, 157, 16, 163), fill="#f06464")
         draw.rounded_rectangle((23, 151, 49, 169), 5,
@@ -1263,7 +1266,7 @@ def ft8_frame(
     label = " ".join(filter(None, (("FT4" if mode == "FT4" else ""), band_name, power)))
     draw.text((122 if armed or transmitting else 12, 152), label,
               font=display.fonts["small"], fill=WHITE if transmitting else MUTED)
-    if fault:
+    if fault and not recovering:
         image = notice_popup(display, image, "TX stopped", str(fault), warning=True,
                              hint="Enter - Clear warning")
     return image
@@ -1514,7 +1517,10 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
             ]
             revision = getattr(rx, "session_revision", 0)
             if configured and revision != session_revision:
-                stop_tx()
+                from telemetry_recovery import telemetry_fault
+                if not ((getattr(station,"recovering",False) is True or getattr(getattr(station,"sequence",None),"enabled",False)) and (
+                    not rx.radio_state.get("tx_fault") or telemetry_fault(rx.radio_state.get("tx_fault")))):
+                    stop_tx()
                 decoder.activate(False, clear=True)
                 ready = configured = False
                 pending_autotune = False
@@ -1610,7 +1616,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                     map_rows = map_state.rows(logbook)
                     tx_label = (mode + " TX") if rx.radio_state.get("ptt") else (mode + " armed" if station.active else "")
                     image = compact_frame(display,map_state,map_rows,map_reports.status,tx=tx_label,info=map_info)
-                    if rx.radio_state.get("tx_fault"):
+                    if rx.radio_state.get("tx_fault") and not getattr(station, "recovering", False):
                         image = notice_popup(display,image,"TX stopped",str(rx.radio_state["tx_fault"]),warning=True)
                 elif panel is not None:
                     title = {
@@ -1702,9 +1708,10 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                         if not editing:
                             delta=index-choice
                             display.pointer_regions.append(((8,y,312,y+16), [(33 if delta<0 else 45,1)]*abs(delta)+[(28,1),(28,0)]))
-                        if index == choice:
+                        active_item = panel == "menu" and items[index].startswith(("Stop Auto CQ", "Stop POTA Hunt"))
+                        if index == choice or active_item:
                             draw.rounded_rectangle(
-                                (8, y, 312, y + 16), 3, fill=CARD, outline=GREEN
+                                (8, y, 312, y + 16), 3, fill=("#715522" if getattr(station, "recovering", False) else "#285c43") if active_item else CARD, outline=GREEN if index == choice else None
                             )
                         draw.text(
                             (14, y),
@@ -1743,6 +1750,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                         armed=station.active,
                         auto_active=getattr(station, "auto_active", False),
                         auto_label=getattr(station, "automation_label", "AUTO"),
+                        recovering=getattr(station, "recovering", False),
                         dial_hz=dial,
                         mode=mode,
                         meters=rx.radio_state,

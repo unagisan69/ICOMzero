@@ -51,12 +51,31 @@ class MeterProtection(unittest.TestCase):
 
     def test_missing_and_stale_telemetry_fail_closed(self):
         self.assertIsNone(self.guard.check(11.99))
-        self.assertIn("telemetry lost", self.guard.check(12.01))
+        self.assertIn("telemetry lost", self.guard.check(15.01))
         self.guard.clear()
         self.guard.begin(now=20)
         self.sample(now=20.1)
         self.assertIsNone(self.guard.check(22.09))
-        self.assertIn("telemetry lost", self.guard.check(22.11))
+        self.assertIn("telemetry lost", self.guard.check(25.11))
+
+    def test_delayed_digital_meters_warn_without_interrupting_and_recover(self):
+        self.sample()
+        self.assertIsNone(self.guard.check(13))
+        self.assertEqual(self.state["telemetry_wait"], ("swr", "alc"))
+        self.sample(now=13.1)
+        self.assertIsNone(self.guard.check(13.1))
+        self.assertEqual(self.state["telemetry_wait"], ())
+
+    def test_actual_rf_trip_promotes_missing_telemetry_fault(self):
+        self.guard.check(15.1)
+        self.assertEqual(self.guard.fault_kind, "telemetry")
+        self.sample(swr=81, now=15.2)
+        self.assertIn("SWR 2.", self.guard.check(15.2))
+        self.assertEqual(self.guard.fault_kind, "rf")
+
+    def test_voice_keeps_short_meter_deadline(self):
+        self.guard.begin(voice=True, now=20)
+        self.assertIn("telemetry lost", self.guard.check(22.1))
 
     def test_internal_tuner_allows_bounded_meter_pause_but_keeps_swr_cutoff(self):
         self.guard.begin(tuning=True, now=10)
@@ -303,6 +322,36 @@ class RecoveryRegressions(unittest.TestCase):
         civ.tick(10.1)
         self.assertIsNone(civ.protection.fault)
         self.assertEqual(state["fault_clear_status"], "Warning cleared")
+
+    def test_automatic_clear_cannot_erase_rf_fault_arriving_during_clear(self):
+        civ, ch, commands, state = self.make()
+        civ.protection.trip("SWR telemetry lost", kind="telemetry")
+        commands.append(("clear_telemetry_fault", None))
+        with patch("civ.time.monotonic", return_value=10):
+            civ.tick(10)
+        self.assertIsNotNone(civ.clear_requested)
+        civ.protection.trip("SWR 2.50 > 2.0 — TX stopped")
+        civ.ptt_state = civ.ptt_pending = False
+        civ.tuner_state = 0
+        civ.ptt_at = civ.tuner_at = 10.1
+        civ.tick(10.1)
+        self.assertIn("2.50", civ.protection.fault)
+        self.assertIsNone(civ.clear_requested)
+
+    def test_refresh_control_is_receive_only_and_invalidates_cached_setup(self):
+        civ, ch, commands, state = self.make()
+        civ.source = 5
+        civ.controls = {"split": 0}
+        commands.append(("refresh_control", None))
+        civ.tick(10)
+        self.assertTrue(civ.recovering)
+        self.assertFalse(state["tx_ready"])
+        self.assertIsNone(civ.source)
+        self.assertFalse(civ.controls)
+        for i in range(40):
+            civ.tick(10.03 + i * 0.03)
+        self.assertNotIn(bytes.fromhex("1c0001"), ch.sent)
+        self.assertNotIn(bytes.fromhex("1c0102"), ch.sent)
 
     def test_warning_clear_does_not_bypass_an_already_tuned_antenna(self):
         civ, ch, commands, state = self.make()

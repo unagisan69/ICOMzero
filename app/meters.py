@@ -4,8 +4,10 @@ import time
 from collections import deque
 from statistics import median
 
-# Four complete 500 ms polling rounds before declaring a meter unavailable.
-FT8_TELEMETRY_TIMEOUT = 2.0
+# Meter replies can stall for several polling rounds while LAN audio continues.
+# Fresh high readings still trip immediately; only missing data gets a grace.
+METER_FRESH_SECONDS = 2.0
+FT8_TELEMETRY_TIMEOUT = 5.0
 
 
 def interpolate(points, value):
@@ -30,6 +32,8 @@ class Protection:
         self.voice = False
         self.alc_since = None
         self.fault = None
+        self.fault_kind = None
+        self.waiting = ()
         self.power_window = deque(maxlen=3)
         self.power_display = None
         self.power_trace = []
@@ -43,6 +47,8 @@ class Protection:
         self.power_window.clear()
         self.power_display = None
         self.power_trace = []
+        self.waiting = ()
+        self.publish("telemetry_wait", ())
         self.publish("watts_display", None)
         for name in ("swr", "alc", "watts"):
             self.publish(name, None)
@@ -72,9 +78,11 @@ class Protection:
                 self.power_trace.append((now, value))
                 self.power_trace = self.power_trace[-128:]
 
-    def trip(self, reason):
-        if not self.fault:
+    def trip(self, reason, kind="rf"):
+        if not self.fault or (self.fault_kind == "telemetry" and kind != "telemetry"):
             self.fault = reason
+            self.fault_kind = kind
+            self.publish("tx_fault_kind", kind)
             self.publish("tx_fault", reason)
         return self.fault
 
@@ -98,23 +106,29 @@ class Protection:
                 )
         self.started = None
         self.alc_since = None
+        self.waiting = ()
+        self.publish("telemetry_wait", ())
 
     def clear(self):
         self.fault = None
+        self.fault_kind = None
         self.started = None
         self.alc_since = None
         self.samples.clear()
         self.publish("tx_fault", None)
+        self.publish("tx_fault_kind", None)
+        self.waiting = ()
+        self.publish("telemetry_wait", ())
 
     def check(self, now=None):
         now = time.monotonic() if now is None else now
-        if self.fault or self.started is None:
+        if self.started is None:
             return self.fault
         swr = self.samples.get("swr")
         if (
             swr
             and swr[1] >= self.started
-            and now - swr[1] <= FT8_TELEMETRY_TIMEOUT
+            and now - swr[1] <= METER_FRESH_SECONDS
             and swr[0] > 2.0
         ):
             return self.trip(f"SWR {swr[0]:.2f} > 2.0 — TX stopped")
@@ -125,7 +139,7 @@ class Protection:
             not self.tuning
             and alc
             and alc[1] >= self.started
-            and now - alc[1] <= FT8_TELEMETRY_TIMEOUT
+            and now - alc[1] <= METER_FRESH_SECONDS
         ):
             if alc[0] >= 1.0:
                 return self.trip("ALC too high — reduce TX audio")
@@ -136,14 +150,33 @@ class Protection:
                     return self.trip("ALC sustained — reduce TX audio")
             else:
                 self.alc_since = None
-        telemetry_timeout = 3.0 if self.tuning else FT8_TELEMETRY_TIMEOUT
+        if self.fault:
+            return self.fault
+        required = ("swr",) if self.tuning else ("swr", "alc")
+        waiting = tuple(
+            name
+            for name in required
+            if not self.samples.get(name)
+            or self.samples[name][1] < self.started
+            or now - self.samples[name][1] > METER_FRESH_SECONDS
+        )
+        # Do not flash a pending indicator during normal key-up acquisition.
+        waiting = waiting if now - self.started > METER_FRESH_SECONDS else ()
+        if waiting != self.waiting:
+            self.waiting = waiting
+            self.publish("telemetry_wait", waiting)
+        telemetry_timeout = (
+            3.0 if self.tuning else (2.0 if self.voice else FT8_TELEMETRY_TIMEOUT)
+        )
         if now - self.started > telemetry_timeout:
-            for name in (("swr",) if self.tuning else ("swr", "alc")):
+            for name in required:
                 sample = self.samples.get(name)
                 if (
                     not sample
                     or sample[1] < self.started
                     or now - sample[1] > telemetry_timeout
                 ):
-                    return self.trip(name.upper() + " telemetry lost — TX stopped")
+                    return self.trip(
+                        name.upper() + " telemetry lost — TX stopped", kind="telemetry"
+                    )
         return None

@@ -163,6 +163,7 @@ class Cat:
                 self.protection.end()
             self.on_state("ptt_pending", self.ptt_pending)
             self.on_state("ptt", self.ptt_state)
+            self.on_state("ptt_readback_at", time.monotonic())
         elif (
             self.tx_enabled
             and command[:2] in ("TB", "RT", "XT")
@@ -422,7 +423,8 @@ class Cat:
 
     def action(self, action, value):
         if (
-            action == "clear_fault"
+            action in ("clear_fault", "clear_telemetry_fault")
+            and (action == "clear_fault" or self.protection.fault_kind == "telemetry")
             and self.tx_enabled
             and not self.ptt_state
             and self.tuner_state != 2
@@ -430,7 +432,29 @@ class Cat:
             self.protection.clear()
             self.fault_applied = False
         elif action == "tx_fault" and self.tx_enabled:
-            self.protection.trip(str(value))
+            reason = str(value)
+            self.protection.trip(
+                reason,
+                kind=(
+                    "telemetry"
+                    if reason.startswith(("SWR telemetry lost", "ALC telemetry lost"))
+                    else "rf"
+                ),
+            )
+        elif action == "telemetry_read" and self.tx_enabled:
+            for query in ("IF", "AC", "RM"):
+                self.send(query)
+        elif action == "refresh_control" and self.tx_enabled:
+            self.ptt(False)
+            self.prepared = False
+            self.sources.clear()
+            self.controls.clear()
+            self.on_state("tx_ready", False)
+            for query in ("FA", "OM0", "IF", "AC", "MS0", "MS1", "RM11", "RM21", "RM"):
+                self.send(query)
+        elif action == "reconnect_control" and self.tx_enabled:
+            self.ptt(False)
+            raise ConnectionLost("Refreshing radio telemetry connection")
         elif action == "ft8_power" and self.tx_enabled:
             self.requested_power = int(value)
             self.power_target = None

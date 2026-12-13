@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.26.0 — 2026-12-13
+
+- Highlight the running Auto CQ, Auto CQ POTA or POTA Hunt control on uConsole and the FT8/FT4 menu button on Cardputer. Use amber while telemetry recovery is pending; retain the selected mode while viewing other tabs. Clicking another automation mode now switches to it.
+- Allow digital-mode meter reply gaps up to five seconds, with a pending indication after two seconds and less polling pressure during delays. Preserve immediate fresh high-SWR/high-ALC protection, the three-second tuner deadline and two-second voice deadline.
+- Pause interrupted digital transmissions without discarding the exchange or caller queue. Refresh the serial bridge, then retry the full connection if necessary; automatically clear only missing-meter faults after fresh confirmed RX and safe meter replies. Resume originally armed sessions only after TX settings, frequency, radio and clock checks, on the next eligible full transmit period. Stop after bounded recovery attempts; operator stop/close and actual RF faults prevent resumption. Record recovery steps in private diagnostics and automation journals.
+
 ## 0.25.1 — 2026-12-13
 
 - Number the newest-first on-screen log from 1 on both devices, continuing across pages and restarting within searches. Preserve saved contact IDs and permanent export serials. Add an offline callsign-derived Country column and country details to both log interfaces, with horizontal scrolling for narrow desktop windows.

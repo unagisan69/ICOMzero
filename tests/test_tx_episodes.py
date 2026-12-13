@@ -79,7 +79,7 @@ class TxEpisodes(unittest.TestCase):
         self.response(civ, 0)
         self.assertEqual(civ.protection.started, 10)
         self.assertTrue(civ.ptt_pending)
-        self.assertIn("telemetry lost", civ.protection.check(12.01))
+        self.assertIn("telemetry lost", civ.protection.check(15.01))
 
     def test_kenwood_ends_only_on_matching_rx_confirmation(self):
         from kenwood import Cat
@@ -147,6 +147,17 @@ class TxEpisodes(unittest.TestCase):
             civ.finish_tuner_if_idle()
         self.assertTrue(civ.tuning_requested)
         self.assertIn("telemetry lost", civ.protection.check(13.01))
+
+    def test_brief_control_stall_during_digital_tx_does_not_reopen_bridge(self):
+        civ, channel, _, state = fixtures.TransportSafety.make(self)
+        civ.started = True
+        civ.last_control = civ.created = civ.started_at = 10
+        civ.protection.begin(now=10)
+        with patch("time.monotonic", return_value=12.5):
+            civ.tick(12.5)
+        self.assertFalse(civ.recovering)
+        self.assertTrue(civ.open)
+        self.assertIsNone(civ.protection.fault)
 
     def test_stalled_civ_reopens_and_requires_fresh_frequency_and_mode(self):
         civ, channel, _, state = fixtures.TransportSafety.make(self)
