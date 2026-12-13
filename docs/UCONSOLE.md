@@ -14,11 +14,11 @@ The port is **keyboard-first**. Trackball clicks and the on-screen navigation bu
 
 ## Install
 
-Download **`icomzero-desktop_0.25.0-1_arm64.deb`** and **SHA256SUMS** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). On the uConsole, check the package and install it:
+Download **`icomzero-desktop_0.25.1-1_arm64.deb`** and **SHA256SUMS** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). On the uConsole, check the package and install it:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-sudo apt install ./icomzero-desktop_0.25.0-1_arm64.deb
+sudo apt install ./icomzero-desktop_0.25.1-1_arm64.deb
 ```
 
 Use the **desktop** package on uConsole. `icomzero_VERSION-1_arm64.deb` is the Cardputer build; the two variants have the same Debian package name and are alternatives, not separate apps installed together.
@@ -136,7 +136,7 @@ sudo apt install build-essential python3-tk python3-pil python3-pil.imagetk pyth
 make check
 make test
 make package-desktop
-sudo apt install ./build/icomzero-desktop_0.25.0-1_arm64.deb
+sudo apt install ./build/icomzero-desktop_0.25.1-1_arm64.deb
 ```
 
 The existing `make package APPBUILDER=/path/to/AppBuilder` target still builds the Cardputer package. Desktop packaging does not require AppBuilder or install APPLaunch files.
