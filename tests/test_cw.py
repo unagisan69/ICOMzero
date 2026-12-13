@@ -292,6 +292,35 @@ class CW(unittest.TestCase):
             core.feed(pcm[i : i + 960])
         self.assertEqual(core.snapshot()["text"].rstrip(), before)
 
+    def test_improving_channel_uses_short_edges_and_stays_quiet_after_station(self):
+        tone = (
+            np.frombuffer(
+                recording(text="CQ TEST K1ABC 599 " * 3, hz=393, noise=0), dtype="<i2"
+            ).astype(float)
+            / 32768
+        )
+        count = len(tone) + 12 * 48000
+        rng = np.random.default_rng(16)
+        hz = np.fft.rfftfreq(count, 1 / 48000)
+        spectrum = np.fft.rfft(rng.normal(size=count))
+        spectrum[(hz < 300) | (hz > 900)] = 0
+        signal = np.fft.irfft(spectrum, count)
+        signal *= 0.05 / np.std(signal)
+        gain = np.where(np.arange(len(tone)) < 3 * 48000, 0.4, 1)
+        signal[: len(tone)] += tone * gain
+        pcm = (np.clip(signal, -1, 1) * 32767).astype("<i2").tobytes()
+        cutoff = len(tone) * 2
+        core = Core()
+        for i in range(0, cutoff, 9600):
+            core.feed(pcm[i : min(i + 9600, cutoff)])
+        self.assertEqual(core.narrow.mode, "weak")
+        self.assertTrue(core.narrow.short)
+        before = core.snapshot()["text"].rstrip()
+        self.assertGreaterEqual(before.count("CQ TEST K1ABC"), 2)
+        for i in range(cutoff, len(pcm), 9600):
+            core.feed(pcm[i : i + 9600])
+        self.assertEqual(core.snapshot()["text"].rstrip(), before)
+
     def test_unkeyed_carrier_has_no_speed_estimate(self):
         pcm = (
             0.3 * np.sin(2 * np.pi * 600 * np.arange(48000 * 3) / 48000) * 32767

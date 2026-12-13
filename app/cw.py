@@ -311,11 +311,16 @@ class NarrowTone:
         self.tone = None
         self.tick = 0
         self.low = self.high = 0
+        self.quality = deque(maxlen=1600)
+        self.short = False
+        self.short_peak = 0.0
+        self.short_oscillator = None
 
     def detect(self, samples, pitch, ratio, stamp):
         if self.start is None:
             self.start = stamp
         self.ratios.append(ratio)
+        self.quality.append(ratio)
         if self.mode == "strong":
             return False
         tone = round(pitch, 1)
@@ -324,6 +329,7 @@ class NarrowTone:
             self.oscillator = np.exp(
                 -2j * np.pi * tone * np.arange(len(samples)) / 12000
             )
+            self.short_oscillator = np.exp(-2j * np.pi * tone * np.arange(240) / 12000)
         envelope = float(abs(np.dot(samples, self.oscillator)) / len(samples))
         self.envelopes.append(envelope)
         self.tick += 1
@@ -333,9 +339,21 @@ class NarrowTone:
             if self.mode is None and stamp - self.start >= 1:
                 self.mode = "strong" if strength >= 1000 else "weak"
             self.usable = self.high > max(1e-5, 6 * self.low) and strength > 12
+            # Eight seconds of keyed carrier evidence prevents a brief noise
+            # peak from selecting the wider, faster detector. The 80 ms path
+            # remains available for signals needing more noise averaging.
+            if len(self.quality) == self.quality.maxlen:
+                self.short = float(np.percentile(self.quality, 90)) > 500
         down = getattr(self, "usable", False) and envelope > self.low + 0.35 * (
             self.high - self.low
         )
+        if self.short:
+            # Center both windows at the same audio time: changing bandwidth
+            # must not introduce a 30 ms jump in the measured key edges.
+            middle = samples[360:600]
+            fast = float(abs(np.dot(middle, self.short_oscillator)) / len(middle))
+            self.short_peak = max(fast, self.short_peak * 0.9999)
+            down = getattr(self, "usable", False) and fast > 0.45 * self.short_peak
         self.timing.feed(bool(down), stamp)
         return bool(down)
 

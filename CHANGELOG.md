@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.2 — 2026-12-12
+
+- Preserve CW dot/gap edges on sustained clearer carriers with a 20 ms matched-tone path, aligned to the existing 80 ms detector delay. Keep longer averaging for weaker signals and require eight seconds of carrier evidence before widening detection. Compare private live captures against an independent offline decoder; add generated improving-channel and receiver-noise-tail coverage. Live accuracy remains under evaluation.
+
 ## 0.24.1 — 2026-12-12
 
 - Add an adaptive narrow matched-tone envelope for confirmed weaker CW carriers while retaining the existing fast detector for strong signals. Keep noise/contrast checks, recover acquisition lookback, and preserve the displayed weak-signal transcript across packet-gap resynchronization. Validate against two private live receive captures and deterministic filtered-noise fixtures without language or callsign substitutions.
