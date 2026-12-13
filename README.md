@@ -6,7 +6,7 @@
 
 **Your radio, on your Cardputer or uConsole.**
 
-Direct network listening · Live waterfall · CW decoding · FT8 / FT4 contacts & logging
+Direct network listening · Live waterfall · CW receive & text keyer · FT8 / FT4 contacts & logging
 
 [![Latest release](https://img.shields.io/github/v/release/unagisan69/ICOMzero?style=flat-square)](https://github.com/unagisan69/ICOMzero/releases/latest)
 [![Cardputer Zero](https://img.shields.io/badge/Cardputer_Zero-App_Store-70edbb?style=flat-square)](#install)
@@ -40,10 +40,10 @@ ICOMzero connects a **Cardputer Zero running the stock M5Stack Debian image** or
 Download the **desktop ARM64 package** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest), then install it on the uConsole:
 
 ```sh
-sudo apt install ./icomzero-desktop_0.23.7-1_arm64.deb
+sudo apt install ./icomzero-desktop_0.24.0-1_arm64.deb
 ```
 
-Open **ICOMzero** from the desktop menu. The native desktop interface has crisp system fonts, a full-width spectrum/waterfall, and persistent **Radio · FT8 · FT4 · Log · Settings** navigation in a left sidebar. View or sync Log and browse Settings while Radio or FT8 continues. Switching Radio ↔ FT8 hands off the radio connection. **Ctrl+1–5** selects tabs and **Ctrl+Space** stops TX from any tab. The window opens maximized and remains resizable. Hold **P** or the **Talk** button for Radio voice PTT with a USB microphone. The interface is keyboard-first: **↑/↓ navigate**, **←/→ tune**, **Ctrl+↑/↓ zoom**, **Ctrl+←/→ volume**, **Ctrl+M mute**. Click the spectrum/waterfall to tune; its history stays aligned while retuning. Green/red band-edge guides show Region 2 boundaries. The CW pane is resizable, expandable and toggleable. Desktop alerts report saved QSOs and errors. Trackball navigation is optional. **Ctrl+Enter** toggles fullscreen; **Ctrl+Q** quits safely. Profiles and logs use the same private format as Cardputer.
+Open **ICOMzero** from the desktop menu. The native desktop interface has crisp system fonts, a full-width spectrum/waterfall, and persistent **Radio · CW · FT8 · FT4 · Log · Settings** navigation in a left sidebar. View or sync Log and browse Settings while Radio or FT8 continues. Switching Radio ↔ FT8 hands off the radio connection. **Ctrl+1–6** selects tabs and **Ctrl+Space** stops TX from any tab. The window opens maximized and remains resizable. Hold **P** or the **Talk** button for Radio voice PTT with a USB microphone. The interface is keyboard-first: **↑/↓ navigate**, **←/→ tune**, **Ctrl+↑/↓ zoom**, **Ctrl+←/→ volume**, **Ctrl+M mute**. Click the spectrum/waterfall to tune; its history stays aligned while retuning. Green/red band-edge guides show Region 2 boundaries. The dedicated CW workspace has a closer waterfall restricted to the band’s CW segment, scrollable decoding, CQ and typed-text controls. Desktop alerts report saved QSOs and errors. Trackball navigation is optional. **Ctrl+Enter** toggles fullscreen; **Ctrl+Q** quits safely. Profiles and logs use the same private format as Cardputer.
 
 [Installation, full controls and migration →](docs/UCONSOLE.md)
 
@@ -54,7 +54,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.23.7-1_arm64.deb
+sudo apt install ./icomzero_0.24.0-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)
@@ -65,7 +65,7 @@ After an update, fully close and reopen the app to load the new version. [Update
 2. **Start listening.** Choose **Radio**, press **Enter**, and use **Z/C** to tune. **B** chooses a band; **S** opens radio-specific settings.
 3. **Choose your activity.** Press **W** for receive-only CW decoding, or return to the main menu and choose **FT8**. Set your callsign, grid and logging preferences in the FT8 menu before transmitting.
 
-**FT8 can automatically run the antenna tuner after band selection, briefly transmitting a carrier.** Opening CW decoding does not transmit or change your tuning.
+**FT8 can automatically run the antenna tuner after band selection, briefly transmitting a carrier.** Opening CW does not transmit; it selects native CW and moves to the band’s CW preset when outside its CW segment. Sending CQ or text transmits only after an explicit send action.
 
 [Connection setup and port defaults →](docs/USER_GUIDE.md#listen) · [FT8 setup and operation →](docs/USER_GUIDE.md#ft8-contacts)
 
@@ -92,7 +92,7 @@ After an update, fully close and reopen the app to load the new version. [Update
 - **16,384 characters of in-memory history per Radio session**. Retuning, reconnecting and resynchronizing start a new line instead of wiping the window.
 - Decoder audio is independent of speaker volume and mute. Late audio bursts do not reset Morse timing merely because delivery was delayed.
 
-CW is receive-only. Crowded signals, fading, digital modes and irregular sending can still produce errors; tune a clear signal and choose its audio tone when needed.
+The IC-7300MK2 supports native text-keyer transmission: **Call CQ**, typed lines, **10–40 WPM**, **1–100 W**, and **Stop TX**. Other models currently retain receive-only CW. Crowded signals, fading, digital modes and irregular sending can still produce errors; tune a clear signal and choose its audio tone when needed.
 
 [CW setup, scrollback and limitations →](docs/USER_GUIDE.md#cw-receive-decoder)
 

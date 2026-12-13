@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.24.0 — 2026-12-12
+
+- Add a dedicated CW sidebar tab on uConsole and CW activity on Cardputer. Radio CW selection opens the workspace; share the existing radio session without reconnecting between Radio/CW. Keep decoder history and audible reception, with CW-segment waterfall cropping without a spectrum trace and closer default zoom.
+- Add single-shot CQ and typed-text transmission through the IC-7300MK2 internal CI-V keyer, with 10–40 WPM and 1–100 W controls. Require fresh native CW/RX, speed, power, break-in and split/RIT/XIT readbacks before sending. Use short bounded text chunks excluded from packet replay; stop on faults, tuning, mode changes and disconnect. Other radio models remain CW receive-only until their text-keyer mapping is validated.
+
 ## 0.23.7 — 2026-12-12
 
 - Number onboard log entries persistently, including imported contacts, and add complete-log ADIF/CSV exports on both platforms. Desktop offers a save dialog; Cardputer saves private files under the app config exports directory. Export uses a consistent snapshot and atomic writes.

@@ -399,7 +399,7 @@ class RadioCW(unittest.TestCase):
             civ.tick(1.03)
             self.assertEqual(stream.sent[-1], b"\x04")
 
-    def test_w_toggles_decoding_without_changing_mode_or_frequency(self):
+    def test_w_opens_cw_workspace_without_transmitting(self):
         import os, runpy
         from pathlib import Path
         from unittest.mock import Mock
@@ -442,7 +442,7 @@ class RadioCW(unittest.TestCase):
         finally:
             os.close(read)
             os.close(write)
-        rx.command.assert_not_called()
+        rx.command.assert_called_once_with("mode", 3)
         self.assertEqual(rx.frequency, 7054000)
         self.assertEqual(rx.radio_state["mode"], 0)
         self.assertIn(True, [call.args[0] for call in decoder.configure.call_args_list])
@@ -513,7 +513,7 @@ class RadioCW(unittest.TestCase):
             os.close(write)
         self.assertEqual(moves, [-1, 1])
         rx.tune.assert_not_called()
-        rx.command.assert_not_called()
+        rx.command.assert_called_once_with("mode", 3)
 
     def test_holding_f_repeats_scroll_until_release(self):
         import os, runpy, threading

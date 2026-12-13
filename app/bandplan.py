@@ -46,3 +46,25 @@ def band_at(hz):
         ),
         None,
     )
+
+
+# Primary Region 2 CW navigation segments; not transmitter privilege limits.
+CW_SEGMENTS = (
+    ("160m", 1800000, 1840000),
+    ("80m", 3500000, 3570000),
+    ("40m", 7000000, 7040000),
+    ("30m", 10100000, 10130000),
+    ("20m", 14000000, 14070000),
+    ("17m", 18068000, 18095000),
+    ("15m", 21000000, 21070000),
+    ("12m", 24890000, 24915000),
+    ("10m", 28000000, 28070000),
+    ("6m", 50000000, 50100000),
+    ("2m", 144000000, 144100000),
+    ("70cm", 432000000, 432100000),
+)
+
+
+def cw_segment(hz):
+    band = band_at(hz)
+    return next((entry for entry in CW_SEGMENTS if band and entry[0] == band[0]), None)

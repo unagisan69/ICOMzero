@@ -2,7 +2,7 @@ from types import SimpleNamespace
 import threading
 import unittest
 from unittest.mock import Mock, patch
-from desktop_ui import Spectrum, DesktopApp
+from desktop_ui import Spectrum, DesktopApp, radio_plot_layout
 from desktop_notifications import DesktopAlerts
 from ft8 import History, Message
 
@@ -54,10 +54,49 @@ class DesktopSpectrum(unittest.TestCase):
         self.assertEqual(rx.volume, 42)
         ui.muted.set.assert_called_once_with(False)
 
+    def test_cw_uses_spectrum_space_for_waterfall_and_keeps_axis_margin(self):
+        width, radio_height, radio_top = radio_plot_layout(1032, 400)
+        _, cw_height, cw_top = radio_plot_layout(1032, 400, True)
+        self.assertEqual(width, 1000)
+        self.assertEqual(cw_height - radio_height, 92)
+        self.assertEqual((radio_top, cw_top), (100, 8))
+        self.assertEqual(radio_top + radio_height, cw_top + cw_height)
+
+    def test_cw_scope_clips_to_band_segment_and_still_maps_absolute_frequency(self):
+        plot = Spectrum()
+        plot.update(
+            (1, 6990000, 7090000, bytes([80] * 1000)),
+            7025000,
+            100,
+            40,
+            10,
+            bounds=(7000000, 7040000),
+        )
+        self.assertEqual(plot.edges, (7020000, 7030000))
+        plot.update(
+            (2, 6990000, 7090000, bytes([80] * 1000)),
+            7001000,
+            100,
+            40,
+            10,
+            bounds=(7000000, 7040000),
+        )
+        self.assertEqual(plot.edges, (7000000, 7010000))
+
+    def test_enabling_cw_in_radio_opens_dedicated_tab(self):
+        ui = DesktopApp.__new__(DesktopApp)
+        ui.cw_on = SimpleNamespace(get=lambda: True)
+        ui.current = lambda: "radio"
+        ui.tabs = Mock()
+        ui.frames = {"cw": object()}
+        ui.cw_changed()
+        ui.tabs.select.assert_called_once_with(ui.frames["cw"])
+
     def test_click_uses_visible_absolute_edges_and_ignores_labels_and_tx(self):
         ui = DesktopApp.__new__(DesktopApp)
         rx = SimpleNamespace(busy=lambda: True, tune=Mock(), radio_state={}, step=1000)
         ui.sessions = SimpleNamespace(rx=rx, mode="radio", switching=False)
+        ui.current = lambda: "radio"
         ui.radio_canvas = Mock()
         ui.radio_canvas.winfo_width.return_value = 1032
         ui.radio_canvas.winfo_height.return_value = 400
@@ -98,7 +137,9 @@ class DesktopNotificationTests(unittest.TestCase):
         ui.sessions.stop_tx.assert_not_called()
         ui.update.state = "offline"
         ui.refresh_update_status()
-        self.assertIn("unavailable", ui.version_button.configure.call_args.kwargs["text"])
+        self.assertIn(
+            "unavailable", ui.version_button.configure.call_args.kwargs["text"]
+        )
 
     def test_notifications_run_off_thread_and_deduplicate_errors(self):
         called = threading.Event()

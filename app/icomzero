@@ -330,6 +330,9 @@ class Receiver:
     def stop_tx(self):
         self.voice.cancel()
         with self.tune_lock:
+            self.commands = [(a, v) for a, v in self.commands if a != "cw_send"]
+            if not any(a == "cw_stop" for a, _ in self.commands):
+                self.commands.append(("cw_stop", None))
             if self.tx_current is not None:
                 self.tx_current.cancel.set()
             if self.tx_job is not None:
@@ -556,16 +559,19 @@ class Display:
             badge = "RX" if status == "Receiving audio" else ("LINK" if busy else "OFF")
             label(279, 12, badge, "small", GREEN if badge == "RX" else MUTED)
 
-            draw.rectangle((12, 35, 307, 67), fill="#111f2d")
-            for x in (12, 86, 160, 234, 307):
-                draw.line((x, 35, x, 67), fill="#26374a")
-            for y in (45, 56, 67):
-                draw.line((12, y, 307, y), fill="#26374a")
-            image.paste(self.history, (12, 68))
+            cw_view = getattr(self, "cw_workspace", False)
+            if not cw_view:
+                draw.rectangle((12, 35, 307, 67), fill="#111f2d")
+                for x in (12, 86, 160, 234, 307):
+                    draw.line((x, 35, x, 67), fill="#26374a")
+                for y in (45, 56, 67):
+                    draw.line((12, y, 307, y), fill="#26374a")
+            image.paste(self.history, (12, 35 if cw_view else 68))
             if self.edges and self.levels:
                 start, end = self.edges
-                draw.line([(12 + x, 67 - min(level, 160) * 31 // 160)
-                           for x, level in enumerate(self.levels)], fill=GREEN)
+                if not cw_view:
+                    draw.line([(12 + x, 67 - min(level, 160) * 31 // 160)
+                               for x, level in enumerate(self.levels)], fill=GREEN)
                 for name, edge, kind in visible_edges(start, end):
                     x = 12 + round((edge - start) * (WATERFALL_W - 1) / (end - start))
                     color = "#62d6ab" if kind == "start" else "#ef8a86"
@@ -583,6 +589,15 @@ class Display:
             label(110, 155, "Hold P - Talk", "small", MUTED)
             label(240, 155, "Tab - Help", "small", MUTED)
             self.pointer_regions = [((12,151,105,169),[(28,1),(28,0)]), ((240,151,319,169),[(15,1),(15,0)])]
+        if getattr(self, "cw_workspace", False) and band is None:
+            draw.rectangle((0, 148, 320, 170), fill=BG)
+            label(12, 153, "CW · F/X history   Tab · Menu", "small", GREEN)
+            if (radio_state or {}).get("cw_active"):
+                label(160, 12, "● CW TX", "small", RED)
+            if (radio_state or {}).get("tx_fault"):
+                draw.rounded_rectangle((10, 51, 310, 116), 7, fill=CARD, outline=RED)
+                for i,line in enumerate(textwrap.wrap((radio_state or {})["tx_fault"], 36)[:3]):
+                    label(18, 60+i*14, line, "small", RED)
         if cw is not None and band is None:
             draw.rounded_rectangle((8, 94, 312, 152), 5, fill="#111f2d", outline="#355361")
             detail = f"~{cw['pitch']} Hz" if cw.get("pitch") else cw.get("status", "Listening for CW")
@@ -641,6 +656,13 @@ class Display:
                 if radio_menu == index:
                     draw.rounded_rectangle((18, y-2, 302, y+18), 4, fill=CARD)
                 label(27, y, text, "small", GREEN if radio_menu == index else WHITE)
+        if getattr(self, "cw_workspace", False) and band is None:
+            draw.rectangle((0, 148, 320, 170), fill=BG)
+            label(12, 153, (radio_state or {}).get("cw_status") or "CW · F/X history   Tab · Menu", "small", GREEN)
+            if (radio_state or {}).get("tx_fault"):
+                draw.rounded_rectangle((10, 51, 310, 116), 7, fill=CARD, outline=RED)
+                for i,line in enumerate(textwrap.wrap((radio_state or {})["tx_fault"], 36)[:3]):
+                    label(18, 60+i*14, line, "small", RED)
         self.present(image)
 
     def present(self, image):
@@ -659,7 +681,7 @@ class Display:
                     raise OSError("Short LCD write")
 
 
-def ui(lcd, keyboard):
+def ui(lcd, keyboard, cw_workspace=False):
     from settings_ui import SettingsScreens
     from cw import Decoder as CWDecoder, Scrollback
     from voice import physical_key_held
@@ -676,9 +698,11 @@ def ui(lcd, keyboard):
     rx.audio_observer = cw_decoder.feed
     rx.audio_gap_observer = cw_decoder.discontinuity
     cw_history = Scrollback()
-    cw_enabled = False
+    cw_enabled = cw_workspace
     cw_tone = None
-    zoom = 1
+    zoom = 4 if cw_workspace else 1
+    cw_wpm, cw_power = 20, 10
+    cw_entered = False
     ptt_held = False
     last_mode = None
     shift = set()
@@ -718,12 +742,22 @@ def ui(lcd, keyboard):
                 rx.tune(steps=-1 if held_tune in (44, 105) else 1)
                 next_repeat = now + 0.09
             mode = rx.radio_state.get("mode")
+            if cw_workspace and rx.busy() and rx.frequency and not rx.radio_state.get("ptt") and not rx.radio_state.get("ptt_pending") and not cw_entered:
+                from bandplan import cw_segment
+                segment = cw_segment(rx.frequency)
+                if segment and not segment[1] <= rx.frequency < segment[2]:
+                    target = dict(presets(rx.radio_state.get("profile", DEFAULT_PROFILE), cw=True)).get(segment[0])
+                    if target:
+                        rx.tune(target)
+                rx.command("mode", 3)
+                rx.play_audio, rx.muted = True, False
+                cw_entered = True
             if mode != last_mode:
                 if mode in (3, 7):
                     cw_enabled = True
                     rx.play_audio, rx.muted = True, False
                 last_mode = mode
-            cw_active = rx.busy() and cw_enabled and not rx.radio_state.get("ptt") and rx.radio_state.get("tuner") != 2
+            cw_active = rx.busy() and cw_enabled and not rx.radio_state.get("ptt") and not rx.radio_state.get("cw_active") and rx.radio_state.get("tuner") != 2
             cw_decoder.configure(cw_active, (rx.session_revision, rx.frequency, mode), tone=cw_tone)
             cw_state = cw_decoder.snapshot() if cw_enabled else None
             if cw_state is not None:
@@ -732,15 +766,28 @@ def ui(lcd, keyboard):
                 cw_state.update(cw_history.view())
             if cw_state is not None and not cw_active:
                 cw_state["status"] = "Connect to decode" if not rx.busy() else "Paused during TX/tuning"
-            bands = presets(rx.radio_state.get("profile", DEFAULT_PROFILE), cw=mode in (3, 7))
+            bands = presets(rx.radio_state.get("profile", DEFAULT_PROFILE), cw=cw_workspace or mode in (3, 7))
             busy = rx.busy()
             if not busy:
                 band = None
             scope = rx.scope if busy and rx.scope and now - rx.scope[0] < 2 else None
+            if cw_workspace and scope:
+                from bandplan import cw_segment
+                segment = cw_segment(rx.frequency)
+                if segment:
+                    stamp, lo, hi, bins = scope
+                    left, right = max(lo, segment[1]), min(hi, segment[2])
+                    if right > left:
+                        a = max(0, int((left-lo)*len(bins)/(hi-lo)))
+                        b = min(len(bins), max(a+1, int((right-lo)*len(bins)/(hi-lo))))
+                        scope = stamp, left, right, bins[a:b]
+                    else:
+                        scope = None
+            display.cw_workspace = cw_workspace
             state = (tuple(values), None, False, rx.status, 0 if rx.muted else rx.volume, busy,
                      rx.displayed_frequency() if busy else None, scope, band, now < volume_until,
                      {**rx.radio_state, "radio_voice_status": rx.voice.status if rx.voice.status != "Hold P to talk" else None,
-                      "radio_voice_level": rx.voice.level}, help_open, radio_menu, rx.step, cw_state, cw_enabled, cw_tone, zoom)
+                      "radio_voice_level": rx.voice.level, "cw_active": rx.radio_state.get("cw_active"), "tx_fault": rx.radio_state.get("tx_fault"), "cw_status": rx.radio_state.get("cw_status")}, help_open, radio_menu, rx.step, cw_state, cw_enabled, cw_tone, zoom)
             if now >= next_paint and (state != redraw or now < initial):
                 display.render(*state)
                 redraw = state
@@ -763,7 +810,7 @@ def ui(lcd, keyboard):
                     continue
                 if pressed == 2:
                     continue
-                if key == 25 and not fn and radio_menu is None and band is None and not help_open:
+                if key == 25 and not cw_workspace and not fn and radio_menu is None and band is None and not help_open:
                     try:
                         ptt_held = rx.press_voice()
                     except RadioError as error:
@@ -783,6 +830,37 @@ def ui(lcd, keyboard):
                     rx.muted = not rx.muted
                     volume_until = time.monotonic() + 1.4
                     save_at = time.monotonic() + 0.3
+                    continue
+                if cw_workspace and key == 15 and band is None:
+                    picker = SettingsScreens(display, keyboard, keys_ready, text_character, ProfileStore(CONFIG))
+                    choice = picker.select("CW workspace", ["Send line", "Call CQ", "Stop TX", "Band", f"Speed: {cw_wpm} WPM", f"Power: {cw_power} W", "Clear warning", "Return to Radio"])
+                    try:
+                        if choice in (0, 1):
+                            from cwtx import cq, text_line
+                            from ft8log import load_settings
+                            value = picker.input("Transmit CW text", "", limit=240) if choice == 0 else cq(load_settings()["callsign"])
+                            if value:
+                                rx.command("cw_send", {"text": text_line(value), "wpm": cw_wpm, "power": cw_power})
+                        elif choice == 2:
+                            rx.stop_tx()
+                        elif choice == 3:
+                            band = 0
+                        elif choice == 4:
+                            value = picker.input("CW speed · 10–40 WPM", str(cw_wpm), numeric=True, limit=2)
+                            if value is not None and 10 <= int(value) <= 40:
+                                cw_wpm = int(value)
+                        elif choice == 5:
+                            value = picker.input("CW power · 1–100 W", str(cw_power), numeric=True, limit=3)
+                            if value is not None and 1 <= int(value) <= 100:
+                                cw_power = int(value)
+                        elif choice == 6:
+                            rx.command("clear_fault")
+                        elif choice == 7:
+                            rx.stop_tx()
+                            cw_workspace, cw_enabled = False, False
+                    except (ValueError, RadioError) as error:
+                        picker.message("CW", str(error))
+                    redraw = None
                     continue
                 if radio_menu is not None:
                     if key in (1, 15, 31):
@@ -805,8 +883,13 @@ def ui(lcd, keyboard):
                             mode = rx.radio_state.get("mode", 1)
                             wanted = modes[(modes.index(mode) + 1) % len(modes)] if mode in modes else 1
                             rx.command("mode", wanted)
+                            if wanted in (3, 7):
+                                cw_workspace, cw_enabled, cw_entered = True, True, False
+                                zoom = 4
                         elif radio_menu == 3:
                             cw_enabled = not cw_enabled
+                            if cw_enabled:
+                                cw_workspace, cw_entered, zoom = True, False, 4
                             if cw_enabled:
                                 rx.play_audio, rx.muted = True, False
                         elif radio_menu == 4:
@@ -860,6 +943,9 @@ def ui(lcd, keyboard):
                     held_tune = key
                     next_repeat = time.monotonic() + 0.35
                 elif key == 17:
+                    if not cw_workspace:
+                        cw_workspace, cw_entered = True, False
+                        zoom = 4
                     cw_enabled = not cw_enabled
                     if cw_enabled:
                         rx.play_audio, rx.muted = True, False
@@ -944,14 +1030,13 @@ def home_frame(display, choice=0, profile_name="", checking=False):
     while draw.textlength(name,font=display.fonts["small"]) > 294:
         name=name[:-1]
     draw.text((12, 38), name, font=display.fonts["small"], fill=MUTED)
-    for i,title in enumerate(("Radio", "FT8", "FT4", "Log", "Settings")):
-        left=7+i*62
-        selected=i==choice
-        display.pointer_regions.append(((left,63,left+58,139), [(0x7000+i,1),(0x7000+i,0),(28,1),(28,0)]))
-        draw.rounded_rectangle((left,63,left+58,139),9,fill="#173c49" if selected else CARD,outline=GREEN if selected else "#2b3e4b",width=2 if selected else 1)
-        home_icon(draw,(left+29,91),(1 if i==2 else i-1 if i>2 else i),GREEN if selected else MUTED)
-        width=draw.textlength(title,font=display.fonts["body"])
-        draw.text((left+29-width/2,115),title,font=display.fonts["body"],fill=WHITE if selected else MUTED)
+    for i,title in enumerate(("Radio", "FT8", "FT4", "Log", "Settings", "CW")):
+        left, top = 7 + i % 3 * 104, 58 + i // 3 * 43
+        selected = i == choice
+        display.pointer_regions.append(((left, top, left+98, top+38), [(0x7000+i,1),(0x7000+i,0),(28,1),(28,0)]))
+        draw.rounded_rectangle((left,top,left+98,top+38),7,fill="#173c49" if selected else CARD,outline=GREEN if selected else "#2b3e4b",width=2 if selected else 1)
+        home_icon(draw,(left+20,top+19),(1 if i in (1,2,5) else i),GREEN if selected else MUTED)
+        draw.text((left+39,top+11),title,font=display.fonts["small"],fill=WHITE if selected else MUTED)
     draw.text((12,151),"Checking updates…" if checking else "Z / C choose   Ent open   Esc exit",font=display.fonts["small"],fill=MUTED)
     return image
 
@@ -978,15 +1063,15 @@ def home(lcd, keyboard):
             for key, pressed in keys_ready(keyboard):
                 if pressed != 1:
                     continue
-                if 0x7000 <= key <= 0x7004:
+                if 0x7000 <= key <= 0x7005:
                     choice=key-0x7000
                     continue
                 if key == 1:
                     return
                 if key in (44,105,103):
-                    choice = (choice-1)%5
+                    choice = (choice-1)%6
                 elif key in (46,106,108,15):
-                    choice = (choice+1)%5
+                    choice = (choice+1)%6
                 elif key==31:
                     settings.general(update)
                     startup_prompted=True
@@ -998,8 +1083,8 @@ def home(lcd, keyboard):
                         from log_ui import LogScreens
                         LogScreens(display, keyboard, keys_ready, text_character, store).browser()
                     else:
-                        if choice == 0:
-                            ui(lcd, keyboard)
+                        if choice in (0, 5):
+                            ui(lcd, keyboard, cw_workspace=choice == 5)
                         elif choice == 2:
                             ft8_ui(lcd, keyboard, mode="FT4")
                         else:
