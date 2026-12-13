@@ -117,7 +117,7 @@ Measured RF output can differ from the power setting. Network-polled SWR/ALC pro
 - **Heard me** plots PSK Reporter reports for your callsign, with SNR, distance and report age.
 - **I heard** includes local FT8/FT4 decodes and reports received by your callsign. **QSOs** shows recent onboard contacts with known grids.
 - Filter by band, mode and 15 minutes to 24 hours. Select stations with the keyboard or, on uConsole, click map markers.
-- **uConsole:** open the Map sidebar tab. **Cardputer:** choose Map in the launcher, or **M / Tab → Map** inside FT8/FT4. Digital reception and automation continue while viewing Map; Tab/Esc returns to decodes, and Space stops digital TX from the map.
+- **uConsole:** open the Map sidebar tab. **Cardputer:** choose Map in the launcher, or **M / Tab → Map** inside FT8/FT4. Digital reception and automation continue while viewing Map. On Cardputer, Tab/Esc returns to decodes and Space stops digital TX; uConsole keeps Ctrl+Space / Stop TX available.
 - Offline world background and cached spots; internet is needed for live reports. Locations are approximate grid centers and reports show observed reception, not complete coverage. No map API key is needed and ICOMzero does not upload spots.
 
 [Map controls and data sources →](docs/USER_GUIDE.md#reception-map)

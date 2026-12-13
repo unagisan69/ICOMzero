@@ -443,8 +443,8 @@ def compact_frame(display, state, rows, status, tx="", info=False):
 
 
 def compact_key(state, key, rows):
-    if key in (33, 103, 45, 108):
-        state.move(-1 if key in (33, 103) else 1, rows)
+    if key in (33, 103, 45, 108, 482):
+        state.move(-1 if key in (33, 103, 482) else 1, rows)
     elif key == 48:
         state.band = BANDS[(BANDS.index(state.band) + 1) % len(BANDS)]
         state.selected = None
