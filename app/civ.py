@@ -462,7 +462,7 @@ class Civ:
                             else (
                                 0.75
                                 if self.voice_enabled and not self.preparing
-                                else 0.5
+                                else 2.0
                             )
                         )
                     )

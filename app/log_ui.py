@@ -48,7 +48,12 @@ def log_frame(display, rows, total, selected=0, offset=0, search="", status=""):
             fill="#173c49" if active else CARD,
             outline=ACCENT if active else CARD,
         )
-        draw.text((15, y + 1), qso["call"], font=font, fill=TEXT if active else ACCENT)
+        draw.text(
+            (15, y + 1),
+            f"#{qso.get('number', row + offset + 1)} {qso['call']}",
+            font=font,
+            fill=TEXT if active else ACCENT,
+        )
         label = f"{qso['band']}  {qso.get('mode','FT8')}"
         draw.text((304, y + 1), label, anchor="ra", font=tiny, fill=MUTED)
         date = datetime.fromtimestamp(qso["start"], timezone.utc).strftime(
@@ -145,6 +150,7 @@ class LogScreens(SettingsScreens):
                                 "Sync logs",
                                 "Search callsign",
                                 "Station & logging",
+                                "Export log",
                                 "Back",
                             ],
                             f"{total:,} onboard contacts",
@@ -171,6 +177,20 @@ class LogScreens(SettingsScreens):
                                 )
                             else:
                                 self.logging()
+                        elif choice == 4:
+                            kind = self.select(
+                                "Export complete log",
+                                ["ADIF (.adi)", "CSV (.csv)", "Back"],
+                            )
+                            if kind in (0, 1):
+                                try:
+                                    path, count = self.book.export(
+                                        format="adif" if kind == 0 else "csv"
+                                    )
+                                    status = f"Exported {count} contacts"
+                                    self.message("Log exported", str(path))
+                                except (OSError, ValueError) as error:
+                                    self.message("Export failed", str(error))
                         painted = None
                     next_refresh = 0
         finally:

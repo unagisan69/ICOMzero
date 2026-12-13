@@ -404,3 +404,15 @@ class TunerCompletionReadback(unittest.TestCase):
         self.assertIsNone(
             tuner_result(self.state(tuner=0, tune_seen_active=False), 9, 12)
         )
+
+
+class StableReceivePolling(unittest.TestCase):
+    def test_routine_setup_polling_slows_without_slowing_preparation(self):
+        for preparing, prepared, interval in ((False, False, 2.0), (True, False, 0.15)):
+            civ, _, _, _ = TransportSafety().make()
+            civ.mode, civ.frequency = 1, 7074000
+            civ.preparing, civ.prepared = preparing, prepared
+            civ.tx_poll = 0
+            with patch("civ.time.monotonic", return_value=10):
+                civ.tick(10)
+            self.assertAlmostEqual(civ.tx_poll, 10 + interval)

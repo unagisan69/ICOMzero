@@ -277,7 +277,8 @@ class StreamNegotiation(unittest.TestCase):
             self.assertGreaterEqual(min(resumed_queries) - power_on_at[0], 2.95)
         self.assertEqual(len(requests), refusals + 1)
         self.assertNotEqual(requests[0], requests[1])
-        self.assertIn("Radio busy; waiting to open stream", statuses)
+        self.assertIn(f"Radio stream refused (0x{refusal:08x}); retrying", statuses)
+        self.assertEqual(state["stream_refusal"]["code"], f"0x{refusal:08x}")
         if repair_range:
             self.assertTrue(repair_complete)
             self.assertEqual(len(repaired), 5)

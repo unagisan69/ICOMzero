@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.7 — 2026-12-12
+
+- Number onboard log entries persistently, including imported contacts, and add complete-log ADIF/CSV exports on both platforms. Desktop offers a save dialog; Cardputer saves private files under the app config exports directory. Export uses a consistent snapshot and atomic writes.
+- Retry lost session-token removal during a two-second disconnect linger and continue receive-only reconnection for a bounded 90-second recovery window instead of stopping after three attempts. Show actual stream-refusal codes rather than labeling every refusal as radio busy. Reduce stable FT8 receive setup polling from 500 ms to two seconds; keep fast preparation and RF telemetry polling/protection unchanged.
+
 ## 0.23.6 — 2026-12-12
 
 - Require confirmed completion and fresh RX/PTT readback from the same Icom tuner cycle before reporting success or failure. Clear prior-cycle activity/completion markers when starting a tuner cycle. Keep receive-only band changes available with latched RF warnings, skipping automatic tuning until the warning is cleared.

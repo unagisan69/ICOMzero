@@ -169,6 +169,7 @@ class Receiver:
         startup_deadline = None
         failures = 0
         ever_ready = False
+        recovery_deadline = None
         setup_deadline = time.monotonic() + SETUP_RECOVERY_SECONDS
         last_setup_error = None
 
@@ -187,10 +188,11 @@ class Receiver:
 
         try:
             def play(pcm):
-                nonlocal player, last_start, startup_deadline, failures, ever_ready
+                nonlocal player, last_start, startup_deadline, failures, ever_ready, recovery_deadline
                 if self.frequency is not None and "mode" in self.radio_state:
                     failures = 0
                     ever_ready = True
+                    recovery_deadline = None
                 if self.audio_observer is not None:
                     self.audio_observer(pcm)
                 if not self.play_audio or (self.voice_enabled and (self.voice.wanted or self.voice.state != "idle")):
@@ -255,7 +257,9 @@ class Receiver:
                     self.stop_tx()
                     failures += 1
                     last_setup_error = str(error)
-                    if ((ever_ready and failures > 3) or
+                    if ever_ready and recovery_deadline is None:
+                        recovery_deadline = time.monotonic() + SETUP_RECOVERY_SECONDS
+                    if ((ever_ready and time.monotonic() >= recovery_deadline) or
                             (not ever_ready and (time.monotonic() >= setup_deadline
                              or failures >= SETUP_MAX_FAILURES))):
                         raise RadioError("Connection failed: " + str(error))
@@ -270,7 +274,7 @@ class Receiver:
                             if fault:
                                 self.commands.append(("tx_fault", fault))
                     if ever_ready:
-                        self.update(f"Reconnecting ({failures}/3)")
+                        self.update(f"Reconnecting · attempt {failures}")
                         delay = min(2.0, .5 * failures)
                     else:
                         self.update(f"Retrying radio setup ({failures})")

@@ -121,6 +121,63 @@ class FullLogSync(unittest.TestCase):
         self.book = Logbook()
         self.addCleanup(self.book.close)
 
+    def test_stable_numbers_and_full_adif_csv_exports(self):
+        import csv
+
+        first = manual_contact(FORM, SETTINGS)
+        self.book.add(first)
+        second = manual_contact(
+            {**FORM, "call": "W2XYZ", "comment": "Comma, and café"}, SETTINGS
+        )
+        self.book.add(second)
+        rows, _ = self.book.page(0, 100)
+        numbers = {q["call"]: q["number"] for q in rows}
+        self.assertEqual(numbers, {"W1AW": 1, "W2XYZ": 2})
+        self.assertEqual(self.book.page(0, 4, "W2XYZ")[0][0]["number"], 2)
+        self.book.add(first)
+        adif_path, count = self.book.export()
+        self.assertEqual(count, 2)
+        self.assertEqual(len(list(adif_records(adif_path.read_text(), fields=None))), 2)
+        self.assertEqual(adif_path.stat().st_mode & 0o777, 0o600)
+        csv_path, count = self.book.export(format="csv")
+        with csv_path.open(newline="") as stream:
+            exported = list(csv.DictReader(stream))
+        self.assertEqual([r["number"] for r in exported], ["1", "2"])
+        self.assertEqual(exported[1]["comment"], "Comma, and café")
+        self.assertNotIn("fixture-only", csv_path.read_text())
+        with self.book.db() as db:
+            db.execute(
+                "UPDATE qsos SET payload=json_set(payload,'$.start',0) WHERE id=?",
+                (second["id"],),
+            )
+        self.assertEqual(
+            {q["call"]: q["number"] for q in self.book.page(0, 100)[0]}, numbers
+        )
+
+    def test_existing_log_numbers_migrate_without_altering_payloads(self):
+        q = manual_contact(FORM, SETTINGS)
+        self.book.add(q)
+        with self.book.db() as db:
+            before = db.execute("SELECT id,payload,adif FROM qsos").fetchall()
+            db.execute("DROP TRIGGER number_new_qso")
+            db.execute("DROP TABLE log_numbers")
+        reopened = Logbook()
+        try:
+            self.assertEqual(reopened.page()[0][0]["number"], 1)
+            with reopened.db() as db:
+                self.assertEqual(db.execute("SELECT id,payload,adif FROM qsos").fetchall(), before)
+        finally:
+            reopened.close()
+
+    def test_export_failure_preserves_existing_file(self):
+        target = Path(self.root.name) / "existing.adi"
+        target.write_text("keep me")
+        with patch("ft8log.os.replace", side_effect=OSError("disk failure")):
+            with self.assertRaises(OSError):
+                self.book.export(target)
+        self.assertEqual(target.read_text(), "keep me")
+        self.assertEqual(list(target.parent.glob("tmp*")), [])
+
     def test_download_merge_queue_and_repeat_sync_are_idempotent(self):
         local = manual_contact(FORM, SETTINGS)
         self.book.add(local)

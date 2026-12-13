@@ -212,3 +212,10 @@ FT4 uses **7.5-second UTC periods** and **5.04-second four-tone GFSK** transmiss
 QSOs retain their actual mode. FT4 ADIF uses MODE=MFSK and SUBMODE=FT4 for QRZ/Wavelog compatibility. **Hide previous contacts** applies to the current band and selected protocol independently; an FT8 contact does not hide that station in FT4. Existing logs and FT8 worked entries are preserved. Older worked-history sync cursors reset once, so your next explicitly requested Sync Log can include earlier FT4 records too.
 
 Protocol reference: [WSJT-X User Guide](https://wsjt.sourceforge.io/wsjtx-main_en.html). Band defaults follow WSJT-X all-region/Region 2 working frequencies; national privileges and local allocations still apply.
+
+
+### Log numbering and export
+
+Each onboard contact has a permanent entry number, assigned when first stored. Numbers remain the same when searching, paging, or syncing existing contacts. Older imported contacts receive new numbers without renumbering existing entries.
+
+On uConsole, open **Log → Export…** and choose an `.adi` (ADIF) or `.csv` file. On Cardputer, open **Log → Tab → Export log** and choose ADIF or CSV; the result is saved under `~/.config/icomzero/exports/` (or `$XDG_CONFIG_HOME/icomzero/exports/`). The completion screen shows the path. Exports include the entire onboard log, independently of the current search/page, and do not include API credentials. ADIF includes the app entry number in `APP_ICOMZERO_NUMBER`; CSV includes a number column and UTC times. Export does not upload or change contacts.

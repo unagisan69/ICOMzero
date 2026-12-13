@@ -80,6 +80,28 @@ class ConnectionLost(RadioError):
     """A transient session failure that can be retried without user input."""
 
 
+def linger_disconnect(selector, channels, control, release_packet):
+    """Allow lost session-release datagrams to be repaired before closing sockets."""
+    until = time.monotonic() + 2.0
+    next_bye = 0
+    while channels and time.monotonic() < until:
+        now = time.monotonic()
+        if now >= next_bye:
+            if release_packet and not control.closed:
+                with suppress(OSError):
+                    control.sock.send(release_packet)
+            for channel in channels:
+                with suppress(OSError):
+                    channel.send(5)
+            next_bye = now + 0.2
+        for key, _ in selector.select(0.02):
+            with suppress(OSError):
+                for _ in key.data.drain():
+                    pass
+        if control.closed or all(channel.closed for channel in channels):
+            break
+
+
 def repair_sequences(data):
     """Icom multi-packet repair payloads contain inclusive start/end pairs."""
     if len(data) == HEADER.size:
@@ -638,7 +660,18 @@ def listen(
                                 )
                                 phase_packet = None
                                 deadline = min(stream_wait_until, stream_retry_at + 8)
-                                on_status("Radio busy; waiting to open stream")
+                                on_state(
+                                    "stream_refusal",
+                                    {
+                                        "code": f"0x{error:08x}",
+                                        "cat_port": ports[0],
+                                        "audio_port": ports[1],
+                                        "attempt": stream_attempts,
+                                    },
+                                )
+                                on_status(
+                                    f"Radio stream refused (0x{error:08x}); retrying"
+                                )
                                 continue
                             if audio is None:
                                 cat_port, audio_port = struct.unpack_from(
@@ -746,26 +779,14 @@ def listen(
             if civ:
                 with suppress(OSError):
                     civ.close()
+            release_packet = None
             if authenticated:
                 with suppress(OSError):
                     send_token(1)
+                    release_packet = control.history.get((control.seq - 1) & 0xFFFF)
             channels = [
                 channel
                 for channel in (audio, cat, control)
                 if channel and channel.remote
             ]
-            until = time.monotonic() + 0.7
-            next_bye = 0
-            while channels and time.monotonic() < until:
-                now = time.monotonic()
-                if now >= next_bye:
-                    for channel in channels:
-                        with suppress(OSError):
-                            channel.send(5)
-                    next_bye = now + 0.2
-                for key, _ in selector.select(0.02):
-                    with suppress(OSError):
-                        for _ in key.data.drain():
-                            pass
-                if all(channel.closed for channel in channels):
-                    break
+            linger_disconnect(selector, channels, control, release_packet)
