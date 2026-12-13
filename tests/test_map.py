@@ -153,3 +153,38 @@ class ReceptionMap(unittest.TestCase):
         )
         client.disconnect.assert_called_once_with()
         self.assertEqual(len(reports.spots), 1)
+
+    def test_slow_log_read_cannot_block_map_or_digital_ui(self):
+        state = MapState(self.reports, "K1ABC", "FN42AB")
+        state.source = "QSOs"
+        entered, release = threading.Event(), threading.Event()
+
+        def read(*args):
+            entered.set()
+            release.wait(2)
+            return (
+                [
+                    dict(
+                        own_call="K1ABC",
+                        call="W1AW",
+                        grid="FN31",
+                        dial=14074000,
+                        mode="FT8",
+                        end=self.now,
+                        id="fixture",
+                    )
+                ],
+                1,
+            )
+
+        book = Mock()
+        book.page.side_effect = read
+        started = time.monotonic()
+        self.assertEqual(state.rows(book), [])
+        self.assertLess(time.monotonic() - started, 0.2)
+        self.assertTrue(entered.wait(1))
+        state.rows(book)
+        book.page.assert_called_once_with(0, 100)
+        release.set()
+        state.qso_worker.join(1)
+        self.assertEqual(state.rows(book)[0].receiver, "W1AW")

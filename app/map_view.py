@@ -377,7 +377,7 @@ class DesktopMap:
         )
         self.status.configure(
             text=(
-                "Recent 100 onboard contacts"
+                self.state.qso_status
                 if self.state.source == "QSOs"
                 else self.reports.status
             )
@@ -412,7 +412,11 @@ def compact_frame(display, state, rows, status, tx="", info=False):
         call, grid, km, snr, age = details(state, selected)
         text = f"{call} · {snr} · {km} · {age}"
     else:
-        text = status if state.call else "Set callsign + grid in Settings"
+        text = (
+            (state.qso_status if state.source == "QSOs" else status)
+            if state.call
+            else "Set callsign + grid in Settings"
+        )
     draw.rectangle((0, 122, 320, 142), fill="#142630")
     draw.text((8, 125), text[:50], font=mini, fill=GREEN)
     draw.text(

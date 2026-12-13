@@ -342,14 +342,41 @@ class MapState:
         self.call, self.grid = callsign(call), str(grid).upper()
         self.source, self.band, self.mode, self.minutes = SOURCES[0], "All", mode, 30
         self.selected = None
+        self.qso_rows = ()
+        self.qso_at = -10
+        self.qso_worker = None
+        self.qso_status = "Recent 100 onboard contacts"
+
+    def refresh_qsos(self, book):
+        if (
+            book is None
+            or time.monotonic() - self.qso_at < 5
+            or (self.qso_worker and self.qso_worker.is_alive())
+        ):
+            return
+        self.qso_at = time.monotonic()
+        self.qso_status = "Reading recent contacts…"
+
+        def read():
+            try:
+                self.qso_rows = tuple(book.page(0, 100)[0])
+                self.qso_status = "Recent 100 onboard contacts"
+            except Exception:
+                self.qso_status = "Log temporarily unavailable · retrying"
+
+        self.qso_worker = threading.Thread(
+            target=read, daemon=True, name="icomzero-map-log"
+        )
+        self.qso_worker.start()
 
     def rows(self, book=None):
         if self.source != "QSOs":
             return self.reports.snapshot(
                 self.source, self.band, self.mode, self.minutes
             )
+        self.refresh_qsos(book)
         rows = []
-        for q in book.page(0, 100)[0] if book else ():
+        for q in self.qso_rows:
             if q.get("own_call") != self.call:
                 continue
             s = Spot(
