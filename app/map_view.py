@@ -20,6 +20,7 @@ def project(point, width, height):
     return (lon + 180) / 360 * (width - 1), (90 - lat) / 180 * (height - 1)
 
 
+@lru_cache(maxsize=512)
 def route(a, b, width, height):
     """Great-circle display lines, split at the map's dateline."""
 
