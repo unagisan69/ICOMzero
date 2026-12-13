@@ -27,6 +27,8 @@ from models import DEFAULT_PROFILE, RADIO_CHOICES, presets
 from bandplan import visible_edges, band_at, cw_segment
 from profiles import FIELDS, STEPS, ProfileStore
 from update_session import UpdateSession
+from propagation import Reports
+from map_view import DesktopMap
 
 BG = "#0a1117"
 PANEL = "#101b23"
@@ -158,6 +160,8 @@ class DesktopApp:
         self.store = ProfileStore(app["CONFIG"])
         self.book = book or Logbook()
         self.sessions = sessions or Sessions(app, self.book)
+        self.map_reports = Reports()
+        self.map_ingest_at = 0
         self.alerts = DesktopAlerts()
         self.alert_error = ""
         self.qso_source = None
@@ -368,7 +372,7 @@ class DesktopApp:
         footer.pack(side="bottom", fill="x")
         self.notice = ttk.Label(
             footer,
-            text="Ctrl+1–6 tabs · Ctrl+Space stop TX · Ctrl+Q quit",
+            text="Ctrl+1–7 tabs · Ctrl+Space stop TX · Ctrl+Q quit",
             style="Muted.TLabel",
         )
         self.notice.pack(side="left")
@@ -391,6 +395,7 @@ class DesktopApp:
             ("cw", "CW"),
             ("ft8", "FT8"),
             ("ft4", "FT4"),
+            ("map", "Map"),
             ("log", "Log"),
             ("settings", "Settings"),
         ):
@@ -418,6 +423,7 @@ class DesktopApp:
             self.nav_items[key] = item
         self.build_radio()
         self.build_ft8()
+        self.map_view = DesktopMap(self.frames["map"], self.map_reports, self.book)
         self.build_log()
         self.build_settings()
         self.tabs.bind("<<NotebookTabChanged>>", self.tab_changed)
@@ -549,11 +555,15 @@ class DesktopApp:
             "cw": self.radio_canvas,
             "ft8": self.decode_tree,
             "ft4": self.decode_tree,
+            "map": self.map_view.canvas,
             "log": self.log_tree,
             "settings": self.settings_tabs,
         }[view].focus_set()
         if view == "log":
             self.refresh_log(force=True)
+        if view == "map":
+            self.map_view.invalidate()
+            self.map_view.refresh(load_settings())
 
     def draw_tab(self, key, hover=None):
         canvas = self.nav_items[key]
@@ -623,6 +633,10 @@ class DesktopApp:
                 canvas.create_line(
                     x + dx, y - height / 2, x + dx, y + height / 2, fill=color, width=2
                 )
+        elif key == "map":
+            canvas.create_oval(x - 8, y - 8, x + 8, y + 8, outline=color, width=1.5)
+            canvas.create_oval(x - 4, y - 8, x + 4, y + 8, outline=color)
+            canvas.create_line(x - 8, y, x + 8, y, fill=color)
         elif key == "log":
             canvas.create_rectangle(
                 x - 7, y - 8, x + 6, y + 8, outline=color, width=1.5
@@ -644,6 +658,7 @@ class DesktopApp:
                 "cw": "CW",
                 "ft8": "FT8",
                 "ft4": "FT4",
+                "map": "Map",
                 "log": "Log",
                 "settings": "Settings",
             }[key],
@@ -2164,6 +2179,14 @@ class DesktopApp:
                 return
             s = self.sessions
             s.tick()
+            if time.monotonic() - self.map_ingest_at >= 1:
+                self.map_ingest_at = time.monotonic()
+                if self.map_reports.worker and s.mode == "ft8" and s.decoder:
+                    self.map_reports.add_decodes(
+                        s.decoder.snapshot()[0], s.dial, s.digital_mode
+                    )
+            if self.current() == "map":
+                self.map_view.refresh(load_settings())
             rx = s.rx
             if self.ptt_inputs:
                 if self.current() == "radio" and s.mode == "radio" and rx:
@@ -2273,7 +2296,7 @@ class DesktopApp:
                 self.notice.configure(text=s.error, foreground=RED)
             elif time.monotonic() > self.toast_until:
                 self.notice.configure(
-                    text="Ctrl+1–6 tabs · Ctrl+Space stop TX · Ctrl+Q quit",
+                    text="Ctrl+1–7 tabs · Ctrl+Space stop TX · Ctrl+Q quit",
                     foreground=MUTED,
                 )
             if rx and not s.switching:
@@ -2461,7 +2484,7 @@ class DesktopApp:
         if control and event.keysym == "space":
             self.safe(self.sessions.stop_tx)
             return "break"
-        if control and event.keysym in ("1", "2", "3", "4", "5", "6"):
+        if control and event.keysym in ("1", "2", "3", "4", "5", "6", "7"):
             self.tabs.select(int(event.keysym) - 1)
             return "break"
         if control and event.keysym in ("Tab", "ISO_Left_Tab"):
@@ -2500,6 +2523,20 @@ class DesktopApp:
         ):
             return None
         view = self.current()
+        if (
+            view == "map"
+            and event.keysym == "Return"
+            and self.sessions.rx
+            and self.sessions.rx.radio_state.get("tx_fault")
+        ):
+            self.safe(
+                lambda: (
+                    self.sessions.action("clear_fault")
+                    if self.sessions.mode == "ft8"
+                    else self.sessions.rx.command("clear_fault")
+                )
+            )
+            return "break"
         if (
             view in ("ft8", "ft4")
             and event.keysym == "Return"
@@ -2599,6 +2636,8 @@ class DesktopApp:
                 self.sessions.close()
             except Exception:
                 self.sessions.stop_tx()
+            finally:
+                self.map_reports.close()
 
         self.stop_worker = threading.Thread(target=stop, daemon=True)
         self.stop_worker.start()

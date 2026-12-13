@@ -327,8 +327,8 @@ class PowerAndDisplay(unittest.TestCase):
 
 
 class SelectedMenus(unittest.TestCase):
-    def run_menu(self, manual=False, auto=False, pota_cq=False, pota=False, fault=False, initial=7074000, choose=False, sync=False):
-        from PIL import ImageFont
+    def run_menu(self, manual=False, auto=False, pota_cq=False, pota=False, fault=False, initial=7074000, choose=False, sync=False, map_view=False, digital_mode="FT8"):
+        from PIL import Image, ImageFont
 
         module = runpy.run_path(
             str(Path(__file__).resolve().parents[1] / "app/icomzero")
@@ -363,7 +363,7 @@ class SelectedMenus(unittest.TestCase):
         ]
 
         class Decoder:
-            def __init__(self, rate=48000):
+            def __init__(self, rate=48000, **kwargs):
                 assert rate == 12000
                 self.feed = lambda _: None
 
@@ -389,7 +389,7 @@ class SelectedMenus(unittest.TestCase):
         class Controller:
             status = "Receive only"
             clock_status = "Synced"
-            active = False
+            active = map_view
             tuning = False
             qso_revision = 0
 
@@ -402,6 +402,10 @@ class SelectedMenus(unittest.TestCase):
             def close(self):
                 pass
 
+        def map_frame(*args, **kwargs):
+            actions.append((("map_visible", Controller.active, kwargs.get("tx")), {}))
+            return Image.new("RGB", (320, 170))
+
         keys = [33, 15] + ([45] * 8 if manual else [45] * (4 if pota else (1 if pota_cq else (0 if auto else 3)))) + [28]
         if sync:
             keys = [15] + [45] * 5 + [28] + [45] * 8 + [28, 28, 1, 1, 1]
@@ -409,6 +413,8 @@ class SelectedMenus(unittest.TestCase):
             keys = [28, 1] if choose else [15, 1]
         if manual:
             keys += [45] * 4 + [28]
+        if map_view:
+            keys = [50, 45, 48, 47, 15]
         keys += [1, 1] if fault else [1]
         read, write = os.pipe()
         try:
@@ -431,8 +437,11 @@ class SelectedMenus(unittest.TestCase):
                 "ft8log.load_settings", return_value=SETTINGS
             ), patch(
                 "ft8station.Station", Controller
+            ), patch("propagation.Reports") as reports, patch(
+                "map_view.compact_frame", side_effect=map_frame
             ):
-                module["ft8_ui"](-1, read)
+                reports.return_value.snapshot.return_value=[]
+                module["ft8_ui"](-1, read, mode=digital_mode)
         finally:
             os.close(read)
             os.close(write)
@@ -442,6 +451,15 @@ class SelectedMenus(unittest.TestCase):
     def test_settings_sync_menu_downloads_selected_provider(self):
         actions, _ = self.run_menu(sync=True)
         self.assertIn((("sync_history", "wavelog"), {}), actions)
+
+    def test_map_keeps_both_digital_sessions_armed_until_returning(self):
+        for mode, frequency in (("FT8",7074000),("FT4",7047500)):
+            with self.subTest(mode=mode):
+                actions,_=self.run_menu(map_view=True,digital_mode=mode,initial=frequency)
+                visible=[args for args,_ in actions if args[0]=="map_visible"]
+                self.assertTrue(visible)
+                self.assertTrue(all(row[1] and row[2]==mode+" armed" for row in visible))
+                self.assertFalse(any(args[0] in ("stop","cq","reply","auto_cq","pota_hunt") for args,_ in actions))
 
     def test_selected_call_cq_routes_to_reply_not_fresh_cq(self):
         actions, rows = self.run_menu()

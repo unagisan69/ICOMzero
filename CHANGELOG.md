@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.25.0 — 2026-12-13
+
+- Add a Map sidebar tab on uConsole, a Cardputer launcher activity, and an FT8/FT4 menu Map panel that leaves reception and automation running. Plot reported reception paths on an offline Natural Earth world map, with station selection, band/mode/time filters, distance and SNR details. View stations hearing you, local/reported reception, or recent onboard QSOs.
+- Use one callsign-filtered TLS PSK Reporter MQTT connection in a background worker, with bounded caches, deduplication and reconnect backoff. Map access never tunes, keys, or uploads reception reports; cached/local data remain available offline. Include service attribution and approximate-location/coverage context.
+
 ## 0.24.3 — 2026-12-13
 
 - Decode confirmed strong CW carriers with a short coherent envelope instead of repeatedly gating their marks against broad FFT concentration/noise bins. Preserve faded coherent marks, correct filter edge bias for closely spaced hand-keying, and retain the selected transcript during reacquisition. This recovers repeated CQ/callsign sequences in a private receive capture consistent with an independent offline decoder. Add generated nearby-carrier regression cases; keep existing weak-signal and noise-tail checks.

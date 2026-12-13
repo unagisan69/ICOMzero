@@ -230,3 +230,25 @@ On uConsole choose **CW** in the sidebar (Ctrl+2); Radio’s CW mode or decoder 
 Text transmission currently supports **IC-7300MK2**; other radio profiles retain CW reception. Native CI-V keyer command `17` handles Morse timing, with `17 FF` to stop. Before sending, the app confirms CW/CW-R, frequency, RX, keyer speed, RF-power setting, semi break-in and disabled split/RIT/XIT. Text is sent in short, paced chunks and never retained for delayed packet replay. It does not inject keyed audio or use the microphone. Stop, band/mode changes, control loss, RF faults and app exit cancel remaining text. Receive sound stays enabled; decoder output is paused while transmitting. SWR protection remains enabled; external-audio ALC protection does not apply to the radio’s internal keyer. Speed, break-in and power are restored after confirmed RX and text drain. An interrupted disconnect leaves break-in off if safe restoration cannot be confirmed. A lost network cannot deliver an immediate abort to the radio; short chunks limit the buffered text.
 
 The CW segments are navigation guides, not a license privilege checker. Keyer mappings follow the [IC-7300MK2 CI-V reference](https://www.northcom.se/downloadable/download/sample/sample_id/724/); navigation follows the [IARU Region 2 plan](https://www.iaru-r2.org/en/reference/band-plans/).
+
+
+## Reception map
+
+On uConsole select **Map** (Ctrl+5). On Cardputer open **Map** in the launcher, or press **M** / **Tab → Map** within FT8 or FT4. Opening/closing the digital Map panel leaves reception and automation running without retuning or changing the digital protocol. Keep supervising an armed session: **Space** on the compact map and **Ctrl+Space / Stop TX** on uConsole stop transmission. Warnings remain visible; Enter requests warning clearance.
+
+**Heard me** shows stations that reported receiving your configured callsign. **I heard** includes local digital decodes (even those hidden from the minimal decode list) and PSK Reporter reports received by your callsign. **QSOs** plots the most recent 100 onboard records within the selected time window, when they contain a remote grid. Reports without a usable grid stay in the station list but cannot be plotted. Local TX messages are not reception reports. Distances use grid-square centers and map arcs show great-circle connections, not measured ionospheric paths.
+
+| Cardputer key | Action |
+| --- | --- |
+| **F / X** (also Fn+F / Fn+X) | Select previous / next station |
+| **B** | Cycle map band filter; never changes the radio band |
+| **V** | Heard me / I heard / QSOs |
+| **Q** | All / FT8 / FT4 / CW filter |
+| **Z / C** | Time window: 15 / 30 / 60 / 360 / 1440 minutes |
+| **I** | Information and credits |
+| **Tab / Esc** | Return from Map; digital session continues |
+| **Space** | Stop digital TX while in Map |
+
+On uConsole use the native filter dropdowns, arrow keys to select stations, or click a marker/table row. Map drawing is limited to 250 recent paths, with up to 500 report rows; the bounded private cache retains up to 3,000 spots from the past day. Offline maps and cached/local reports remain available when the feed is unavailable. Live collection starts when Map is first opened and continues until its containing session/app closes; it does not download a historical PSK Reporter database snapshot. Receiver uploads may be delayed. Absence of reports does not prove absence of reception.
+
+Data: [PSK Reporter by Philip Gladstone](https://pskreporter.info/), [live MQTT feed by Tom Fanning M0LTE](https://www.mqtt.pskreporter.info/). One TLS connection subscribes only to the configured callsign's sent/received reports; reconnects use backoff. No account/API key is needed. ICOMzero does not upload decodes to the service. Background map data: [Natural Earth, public domain](https://www.naturalearthdata.com/about/terms-of-use/).

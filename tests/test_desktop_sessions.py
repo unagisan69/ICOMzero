@@ -61,9 +61,10 @@ class SessionsTests(unittest.TestCase):
         return manager, rx, decoder, station, book
 
     def test_log_and_settings_do_not_restart_or_stop_an_active_session(self):
-        for mode in ("radio", "ft8"):
+        for mode, digital_mode in (("radio", "FT8"), ("ft8", "FT8"), ("ft8", "FT4")):
             manager, rx, decoder, station, book = self.engine()
             manager.mode = mode
+            manager.digital_mode = manager.desired_protocol = digital_mode
             manager.rx = rx
             manager.decoder = decoder
             manager.station = station
@@ -71,11 +72,13 @@ class SessionsTests(unittest.TestCase):
                 for _ in range(4):
                     manager.select_view("log")
                     manager.select_view("settings")
+                    manager.select_view("map")
             switch.assert_not_called()
             rx.stop_tx.assert_not_called()
             station.action.assert_not_called()
             decoder.activate.assert_not_called()
             book.close.assert_not_called()
+            self.assertEqual(manager.digital_mode,digital_mode)
 
     def test_cw_reuses_radio_session_and_enables_decoder(self):
         manager, rx, *_ = self.engine()
