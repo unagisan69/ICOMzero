@@ -1132,9 +1132,9 @@ class DesktopApp:
         )
         for label, action in (
             ("Auto CQ", "auto_cq"),
+            ("POTA Hunt", "pota_hunt"),
             ("Auto CQ POTA", "auto_cq_pota"),
             ("Call CQ", "cq"),
-            ("POTA Hunt", "pota_hunt"),
             ("Tune antenna", "tune"),
         ):
             button = self.button(

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.1 — 2026-12-13
+
+- Place POTA Hunt beside Auto CQ. Keep Hunt monitoring POTA/SOTA CQs only, without falling back to unsolicited ordinary CQ targets. Still answer direct callers, including non-activators and hidden worked stations, and queue callers during an exchange. Preserve monitoring after a contact or bounded unsuccessful attempts, for FT8 and FT4 on both platforms.
+
 ## 0.26.0 — 2026-12-13
 
 - Highlight the running Auto CQ, Auto CQ POTA or POTA Hunt control on uConsole and the FT8/FT4 menu button on Cardputer. Use amber while telemetry recovery is pending; retain the selected mode while viewing other tabs. Clicking another automation mode now switches to it.

@@ -406,7 +406,7 @@ class SelectedMenus(unittest.TestCase):
             actions.append((("map_visible", Controller.active, kwargs.get("tx")), {}))
             return Image.new("RGB", (320, 170))
 
-        keys = [33, 15] + ([45] * 8 if manual else [45] * (4 if pota else (1 if pota_cq else (0 if auto else 3)))) + [28]
+        keys = [33, 15] + ([45] * 8 if manual else [45] * (1 if pota else (2 if pota_cq else (0 if auto else 4)))) + [28]
         if sync:
             keys = [15] + [45] * 5 + [28] + [45] * 8 + [28, 28, 1, 1, 1]
         if initial not in (7074000, 14074000):

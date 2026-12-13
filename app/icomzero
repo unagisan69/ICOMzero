@@ -1383,10 +1383,10 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
     next_repeat = 0
     menu_items = [
         "Auto CQ",
+        "POTA Hunt",
         "Auto CQ POTA",
         "Bands",
         "Call CQ",
-        "POTA Hunt",
         "Settings",
         "Stop Transmit",
         "Logging",
