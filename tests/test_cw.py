@@ -247,6 +247,51 @@ class CW(unittest.TestCase):
             pcm = (np.clip(noise, -1, 1) * 32767).astype("<i2").tobytes()
             self.assertEqual(self.decode(pcm)["text"].strip(), "", bandwidth)
 
+    def weak_channel(self, seed=843, tail=0):
+        tone = (
+            np.frombuffer(recording(wpm=20, hz=380, noise=0), dtype="<i2").astype(float)
+            / 32768
+        )
+        count = len(tone) + 48000 * tail
+        rng = np.random.default_rng(seed)
+        hz = np.fft.rfftfreq(count, 1 / 48000)
+        spectrum = np.fft.rfft(rng.normal(size=count))
+        spectrum[(hz < 300) | (hz > 900)] = 0
+        noise = np.fft.irfft(spectrum, count)
+        noise *= 0.08 / np.std(noise)
+        signal = noise.copy()
+        signal[: len(tone)] += tone * 0.4
+        return (np.clip(signal, -1, 1) * 32767).astype("<i2").tobytes(), len(tone) * 2
+
+    def test_weak_filtered_channel_character_error_budget(self):
+        target = "CQTESTK1ABC599"
+        errors = []
+        for seed in (1, 5, 87, 315, 843):
+            pcm, _ = self.weak_channel(seed)
+            text = self.decode(pcm)["text"].replace(" ", "").replace("\n", "")
+            row = list(range(len(target) + 1))
+            for letter in text:
+                out = [row[0] + 1]
+                for i, wanted in enumerate(target):
+                    out.append(
+                        min(out[-1] + 1, row[i + 1] + 1, row[i] + (letter != wanted))
+                    )
+                row = out
+            errors.append(row[-1])
+        # Known generated text, no callsign or language substitutions. The
+        # previous detector averaged 18.2 edits across these five fixed seeds.
+        self.assertLessEqual(sum(errors) / len(errors), 7, errors)
+
+    def test_weak_station_stop_does_not_append_receiver_noise(self):
+        pcm, cutoff = self.weak_channel(tail=12)
+        core = Core()
+        for i in range(0, cutoff, 960):
+            core.feed(pcm[i : min(i + 960, cutoff)])
+        before = core.snapshot()["text"].rstrip()
+        for i in range(cutoff, len(pcm), 960):
+            core.feed(pcm[i : i + 960])
+        self.assertEqual(core.snapshot()["text"].rstrip(), before)
+
     def test_unkeyed_carrier_has_no_speed_estimate(self):
         pcm = (
             0.3 * np.sin(2 * np.pi * 600 * np.arange(48000 * 3) / 48000) * 32767

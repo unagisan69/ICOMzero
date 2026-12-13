@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.1 — 2026-12-12
+
+- Add an adaptive narrow matched-tone envelope for confirmed weaker CW carriers while retaining the existing fast detector for strong signals. Keep noise/contrast checks, recover acquisition lookback, and preserve the displayed weak-signal transcript across packet-gap resynchronization. Validate against two private live receive captures and deterministic filtered-noise fixtures without language or callsign substitutions.
+
 ## 0.24.0 — 2026-12-12
 
 - Add a dedicated CW sidebar tab on uConsole and CW activity on Cardputer. Radio CW selection opens the workspace; share the existing radio session without reconnecting between Radio/CW. Keep decoder history and audible reception, with CW-segment waterfall cropping without a spectrum trace and closer default zoom.
