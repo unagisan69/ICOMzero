@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.24.3 — 2026-12-13
+
+- Decode confirmed strong CW carriers with a short coherent envelope instead of repeatedly gating their marks against broad FFT concentration/noise bins. Preserve faded coherent marks, correct filter edge bias for closely spaced hand-keying, and retain the selected transcript during reacquisition. This recovers repeated CQ/callsign sequences in a private receive capture consistent with an independent offline decoder. Add generated nearby-carrier regression cases; keep existing weak-signal and noise-tail checks.
+
 ## 0.24.2 — 2026-12-12
 
 - Preserve CW dot/gap edges on sustained clearer carriers with a 20 ms matched-tone path, aligned to the existing 80 ms detector delay. Keep longer averaging for weaker signals and require eight seconds of carrier evidence before widening detection. Compare private live captures against an independent offline decoder; add generated improving-channel and receiver-noise-tail coverage. Live accuracy remains under evaluation.

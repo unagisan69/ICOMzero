@@ -60,6 +60,7 @@ class Timing:
         self.pending_gap = None
         self.dirty = True
         self.unit = 0.06
+        self.edge_bias = 0.0
         self.learned = False
         self.history = deque(maxlen=64)
         self.transitions = 0
@@ -247,6 +248,7 @@ class Timing:
                     self.flush()
 
     def transition(self, down, stamp):
+        stamp += self.edge_bias * (1 if down else -1)
         duration = stamp - self.changed
         was_down = self.down
         self.down, self.changed = down, stamp
@@ -298,11 +300,44 @@ class Timing:
                 # mark, after its full duration is known, while showing a preview.
 
 
+class ToneEdges:
+    """Short coherent envelope for a confirmed strong carrier."""
+
+    def __init__(self, text="", offset=0):
+        self.timing = Timing(text, offset)
+        # A boxcar crossing at 30% expands a mark by 8 ms. Correct its
+        # rising/falling edges rather than teaching the speed tracker that bias.
+        self.timing.edge_bias = 0.004
+        self.peak = 0.0
+        self.pitch = None
+        self.oscillator = None
+
+    def detect(self, samples, pitch, stamp):
+        # Match the center/delay of the weaker carrier's 80 ms window.
+        middle = samples[360:600]
+        pitch = round(pitch, 1)
+        if pitch != self.pitch:
+            self.pitch = pitch
+            self.oscillator = np.exp(-2j * np.pi * pitch * np.arange(240) / 12000)
+        envelope = float(abs(np.dot(middle, self.oscillator)) / len(middle))
+        self.peak = max(envelope, self.peak * 0.9999)
+        rms = float(np.sqrt(np.mean(middle * middle)))
+        # Reject small receiver-noise peaks relative to the carrier. During
+        # deep fades, a highly coherent tone may still be a valid mark below
+        # that threshold; unrelated noise/interfering tones lack this coherence.
+        down = envelope > max(1e-5, 0.3 * self.peak) or (
+            envelope > max(1e-5, 0.08 * self.peak) and envelope > 0.6 * rms
+        )
+        self.timing.feed(down, stamp)
+        return down
+
+
 class NarrowTone:
     """A matched tone envelope for a confirmed, low-SNR CW carrier."""
 
     def __init__(self, text="", offset=0):
         self.timing = Timing(text, offset)
+        self.fast = ToneEdges(text, offset)
         self.envelopes = deque(maxlen=400)
         self.ratios = deque(maxlen=400)
         self.mode = None
@@ -321,8 +356,11 @@ class NarrowTone:
             self.start = stamp
         self.ratios.append(ratio)
         self.quality.append(ratio)
+        fast_down = (
+            self.fast.detect(samples, pitch, stamp) if self.mode != "weak" else False
+        )
         if self.mode == "strong":
-            return False
+            return fast_down
         tone = round(pitch, 1)
         if self.tone != tone:
             self.tone = tone
@@ -390,6 +428,12 @@ class Core:
         self.waveform = np.zeros(960, dtype=np.float32)
         self.waveforms = deque(maxlen=24)
 
+    @property
+    def active_timing(self):
+        if self.narrow.mode == "strong":
+            return self.narrow.fast.timing
+        return self.narrow.timing if self.narrow.mode == "weak" else self.timing
+
     def measures(self, power, center):
         carrier = float(power[center - 1 : center + 2].sum())
         neighbors = np.concatenate(
@@ -450,7 +494,7 @@ class Core:
             narrow_key = self.narrow.detect(
                 waveform, self.pitch, carrier / self.outer_noise, stamp
             )
-            if self.narrow.mode == "weak" and narrow_key:
+            if self.narrow.mode is not None and narrow_key:
                 self.signal_at = stamp
         self.timing.feed(bool(keyed), stamp)
 
@@ -510,11 +554,7 @@ class Core:
                         self.candidate_pitch = peak_hz
                         self.candidate_at = self.clock
                     if self.clock - self.candidate_at >= 0.035:
-                        previous = (
-                            self.narrow.timing
-                            if self.narrow.mode == "weak"
-                            else self.timing
-                        )
+                        previous = self.active_timing
                         self.pitch = float(self.candidate_pitch)
                         self.tone_profile.fill(0)
                         self.timing = Timing(
@@ -538,7 +578,7 @@ class Core:
                 self.detect(power, rms, self.clock)
 
     def snapshot(self):
-        timing = self.narrow.timing if self.narrow.mode == "weak" else self.timing
+        timing = self.active_timing
         return {
             "text": timing.text,
             "offset": timing.offset,

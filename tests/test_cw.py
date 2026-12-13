@@ -203,6 +203,23 @@ class CW(unittest.TestCase):
         self.assertEqual(state["text"].strip(), "CQ TEST K1ABC 599")
         self.assertLess(abs(state["pitch"] - 600), 10)
 
+    def test_close_carrier_does_not_blank_an_already_locked_station(self):
+        x = np.frombuffer(recording(wpm=24, hz=498, noise=0.015), dtype="<i2")
+        x = x.astype(float) / 32768
+        seconds = np.arange(len(x)) / 48000
+        for separation in (100, 150):
+            with self.subTest(separation=separation):
+                # A second signal enters after acquisition. It contaminates
+                # the broad FFT concentration/noise bins, but lies outside
+                # the wanted carrier's short coherent detection window.
+                y = x + 0.25 * np.sin(2 * np.pi * (498 + separation) * seconds) * (
+                    seconds > 2
+                )
+                pcm = (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
+                state = self.decode(pcm)
+                self.assertEqual(state["text"].strip(), "CQ TEST K1ABC 599")
+                self.assertLess(abs(state["pitch"] - 498), 10)
+
     def test_manual_tone_finds_carrier_between_selector_steps(self):
         core = Core(tone=700)
         core.feed(recording(hz=747))
