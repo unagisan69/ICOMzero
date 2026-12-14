@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27.1 — 2026-12-14
+
+- Prefer the shared Cardputer keyboard by stable by-path symlink, falling back to the original internal keyboard if unavailable. Avoid hard-coded event numbers and input grabs; keep key events and held-PTT checks on the same selected descriptor. Addresses the community-reported conflict with cardputer-remote.
+- Add Chinese voice PTT/IC-705 instructions, microphone and WLAN modulation checks, and a TX-versus-no-TX troubleshooting split. IC-705 voice silence remains unconfirmed; do not claim the input fix resolves it.
+
 ## 0.27.0 — 2026-12-13
 
 - Add a dedicated FT8/FT4 preferences page with keyboard-operable toggle switches on uConsole and compact switches on Cardputer. Toggle hiding worked contacts on the current band/mode, showing all decodes versus CQ/own conversations, and indefinite Auto CQ. Keep direct callers, local TX and retained just-completed exchanges visible under worked filtering.

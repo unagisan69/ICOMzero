@@ -29,7 +29,7 @@ from countries import message_country, activation_cq, short_country
 from models import MIN_HZ, MAX_HZ, DEFAULT_PROFILE, PROFILES, RADIO_CHOICES, presets
 from radio import FT8_RATE, RATE, RadioError, ConnectionLost, encode, listen
 from profiles import ProfileStore, FIELDS, DEFAULTS, STEPS
-from runtime import playback_env, target as runtime_target
+from runtime import playback_env, target as runtime_target, open_keyboard
 from version import VERSION
 from settings_ui import RestartApp
 
@@ -2168,7 +2168,7 @@ def main():
             if args.check_display:
                 Display(lcd.fileno()).render(load(), None, False, "Disconnected", 60, False, None, None, None, False)
             else:
-                with open("/dev/input/cardputer-zero-internal", "rb", buffering=0) as keyboard:
+                with open_keyboard() as keyboard:
                     home(lcd.fileno(), keyboard.fileno())
     return 0
 
