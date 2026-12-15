@@ -118,8 +118,30 @@ class DesktopInput(unittest.TestCase):
 
 
 class DesktopRuntime(unittest.TestCase):
+    def test_audio_probe_waits_for_logout_and_player_cleanup(self):
+        app = runpy.run_path(str(Path(__file__).resolve().parents[1] / "app/icomzero"))
+        rx = Mock(written=100, packets=1, dropped=0, status="Receiving audio")
+        rx.busy.side_effect = lambda: rx.status != "Disconnected"
+
+        def join(timeout=None):
+            if timeout is None:
+                rx.stop.set.assert_called_once_with()
+                rx.status = "Disconnected"
+
+        rx.thread.join.side_effect = join
+        with patch.dict(app["main"].__globals__, {
+            "Receiver": Mock(return_value=rx), "load": Mock(), "connection": Mock(),
+        }), patch("sys.argv", ["icomzero", "--desktop", "--test-audio", "3"]), patch.dict(
+            os.environ
+        ), patch("builtins.print"):
+            self.assertEqual(app["main"](), 0)
+        self.assertEqual(rx.thread.join.call_count, 2)
+
+
     def test_audio_uses_system_default_on_desktop_and_cardputer_sink_on_cardputer(self):
-        with patch.dict(os.environ, {"ICOMZERO_PLATFORM": "desktop"}, clear=True):
+        with patch.dict(os.environ, {"ICOMZERO_PLATFORM": "desktop"}, clear=True), patch(
+            "runtime.host_platform.machine", return_value="aarch64"
+        ):
             self.assertNotIn("PULSE_SINK", playback_env())
             self.assertEqual(
                 release_asset("0.18.0"), "icomzero-desktop_0.18.0-1_arm64.deb"
@@ -153,6 +175,8 @@ class DesktopRuntime(unittest.TestCase):
             with patch("update_install.os.geteuid", return_value=0), patch(
                 "runtime.target", return_value="desktop"
             ), patch(
+                "runtime.host_platform.machine", return_value="aarch64"
+            ), patch(
                 "update_install.subprocess.check_output",
                 side_effect=lambda argv, **_: fields[argv[-1]],
             ):
@@ -181,10 +205,14 @@ class DesktopRuntime(unittest.TestCase):
             ).encode()
 
         with patch.dict(os.environ, {"ICOMZERO_PLATFORM": "desktop"}), patch(
+            "runtime.host_platform.machine", return_value="aarch64"
+        ), patch(
             "updater.fetch", return_value=release(name)
         ):
             self.assertTrue(Updater("0.18.0").check())
         with patch.dict(os.environ, {"ICOMZERO_PLATFORM": "desktop"}), patch(
+            "runtime.host_platform.machine", return_value="aarch64"
+        ), patch(
             "updater.fetch", return_value=release("icomzero_0.18.1-1_arm64.deb")
         ):
             with self.assertRaises(ValueError):

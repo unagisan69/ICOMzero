@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Scale desktop navigation and table rows using font metrics. Wait for radio logout and playback cleanup before reporting the receive-only audio test result.
+- Build native desktop Debian packages for AMD64 (Intel/AMD) and ARM64, including the uConsole, with architecture-specific FT8/FT4 helpers and release assets. Validate ELF architecture and derive native library version dependencies. Reject mismatched installer architectures and retain the separate ARM64 Cardputer package. Desktop playback supports PipeWire-Pulse or PulseAudio.
+- Add a desktop Audio settings tab for choosing an actual internal or USB capture device. Automatic selection prefers USB. A disconnected explicitly selected microphone, missing capture hardware, or a monitor/loopback device never falls back to PTT. Cardputer retains its built-in capture selection.
+
 ## 0.27.2 — 2026-12-14
 
 - Avoid false clock-reference expiry from chrony’s historical update interval. Allow bounded holdover up to 15 minutes, or up to one hour for slower update intervals, only while synchronized to an external source and the conservative correction/delay/dispersion/drift bound stays within 250 ms. Retain clock-jump, invalid-source, uncertainty, future-reference and hard-age guards. Show holdover age/error in status and record periodic clock blocks in private diagnostics.

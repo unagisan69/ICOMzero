@@ -2,6 +2,7 @@
 
 from array import array
 from collections import deque
+from dataclasses import dataclass
 from pathlib import Path
 import os
 import fcntl
@@ -11,6 +12,7 @@ import threading
 import time
 
 from runtime import target
+from profiles import ProfileStore
 
 LEASE_SECONDS = 1.0
 MAX_TX_SECONDS = 180
@@ -27,26 +29,70 @@ def physical_key_held(fd, code):
         return False
 
 
-def capture_device(platform=None):
-    """Use a real capture device; never fall back to a speaker monitor."""
-    platform = platform or target()
-    result = subprocess.run(
-        ["arecord", "-l"],
-        capture_output=True,
-        text=True,
-        timeout=3,
-        env={**os.environ, "LC_ALL": "C"},
-    )
+@dataclass(frozen=True)
+class CaptureDevice:
+    device: str
+    label: str
+    usb: bool
+    numeric: str
+
+
+def capture_devices():
+    """Enumerate hardware capture PCMs only, not desktop monitor/default sinks."""
+    try:
+        result = subprocess.run(
+            ["arecord", "-l"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            env={**os.environ, "LC_ALL": "C"},
+        )
+    except (OSError, subprocess.SubprocessError) as error:
+        raise ValueError("Could not list hardware microphones") from error
+    if result.returncode:
+        return []
+    devices = []
     for line in result.stdout.splitlines():
-        match = re.match(r"card (\d+):.*device (\d+):", line)
-        if not match or "dummy" in line.lower():
+        match = re.match(
+            r"card (\d+):\s*([A-Za-z0-9_-]+)\s.*device (\d+):", line
+        )
+        if not match or any(
+            name in line.lower() for name in ("dummy", "loopback", "monitor")
+        ):
             continue
-        card, device = match.groups()
+        card, card_id, device = match.groups()
         usb = (Path("/proc/asound") / ("card" + card) / "usbid").exists()
-        if platform != "desktop" or usb or "usb" in line.lower():
-            return f"plughw:{card},{device}"
+        devices.append(
+            CaptureDevice(
+                f"plughw:CARD={card_id},DEV={device}",
+                line.strip(),
+                usb or "usb" in line.lower(),
+                f"plughw:{card},{device}",
+            )
+        )
+    return devices
+
+
+def capture_device(platform=None, selected=None):
+    """Fail closed on a missing selected microphone; never use a monitor."""
+    platform = platform or target()
+    devices = capture_devices()
+    if platform == "desktop":
+        if selected is None:
+            selected = ProfileStore().read().get("voice_device", "")
+        if selected:
+            for device in devices:
+                if device.device == selected:
+                    return device.device
+            raise ValueError("Selected microphone unavailable; check Audio settings")
+        # Preserve the uConsole's USB preference; other desktops may have
+        # a real internal microphone. Use the ALSA card ID, not its index.
+        if devices:
+            return next((d.device for d in devices if d.usb), devices[0].device)
+    elif devices:
+        return devices[0].numeric
     raise ValueError(
-        "Connect a USB microphone before using PTT"
+        "Connect or select a microphone before using PTT"
         if platform == "desktop"
         else "Built-in microphone unavailable"
     )

@@ -1,8 +1,8 @@
-# ICOMzero on uConsole
+# ICOMzero on Linux desktops and uConsole
 
 [Project overview](../README.md) · [Full user guide](USER_GUIDE.md) · [Releases](https://github.com/unagisan69/ICOMzero/releases/latest)
 
-ICOMzero supports the **ClockworkPi uConsole running ARM64 Debian with a graphical desktop**, alongside the original Cardputer Zero build. The desktop frontend shares the same radio protocols, CW decoder, FT8 engine, logbook and settings. The native desktop frontend uses crisp system fonts, resizable tables and a full-width spectrum/waterfall. It does not require the Cardputer LCD or keypad devices.
+ICOMzero's native desktop frontend supports **64-bit Debian/Ubuntu on ARM64 or AMD64**, including ClockworkPi uConsole, alongside the original Cardputer Zero build. The desktop frontend shares the same radio protocols, CW decoder, FT8 engine, logbook and settings. The native desktop frontend uses crisp system fonts, resizable tables and a full-width spectrum/waterfall. It does not require the Cardputer LCD or keypad devices.
 
 Seven persistent icon tabs in the left sidebar—**Radio, CW, FT8, FT4, Map, Log and Settings**—replace the compact launcher. Map, Log and Settings leave the active radio/digital session running. Map shows live PSK Reporter reception paths, local decodes or recent QSOs with band/mode/time filters. Use **↑/↓** on the map to select stations, **B** for the next map band filter, **V** to change map source, or Tab through the filter controls. Map filters never change radio tuning. The global **Stop TX** button and **Ctrl+Space** remain available. Switching Radio/CW ↔ FT8/FT4 or switching digital protocols hands off the radio connection. Closing the application stops RF work and logs out of the radio.
 
@@ -14,14 +14,14 @@ The port is **keyboard-first**. Trackball clicks and the on-screen navigation bu
 
 ## Install
 
-Download **`icomzero-desktop_0.27.2-1_arm64.deb`** and **SHA256SUMS** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). On the uConsole, check the package and install it:
+Check your architecture with `dpkg --print-architecture`. Download the matching **desktop** package and **SHA256SUMS** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest): `arm64` for uConsole and 64-bit ARM, or `amd64` for Intel/AMD desktops. If the matching asset has not been released yet, use the source build below. Verify the package before installing:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-sudo apt install ./icomzero-desktop_0.27.2-1_arm64.deb
+sudo apt install "./icomzero-desktop_0.27.2-1_$(dpkg --print-architecture).deb"
 ```
 
-Use the **desktop** package on uConsole. `icomzero_VERSION-1_arm64.deb` is the Cardputer build; the two variants have the same Debian package name and are alternatives, not separate apps installed together.
+Use the **desktop** package on graphical Linux systems. `icomzero_VERSION-1_arm64.deb` is the Cardputer build; the variants have the same Debian package name and are alternatives, not separate apps installed together.
 
 Open **ICOMzero** from the desktop application menu, or run:
 
@@ -119,7 +119,7 @@ ICOMzero checks chrony's current **System time** correction, reference age and e
 
 ## Voice PTT
 
-In **Radio** only, hold **P** or hold the **Talk** button. Connect a USB microphone first; the uConsole has no built-in microphone. Wait for the red TX indicator before speaking, then release to return to receive. The Mic slider controls the saved input level. Voice PTT is available in LSB, USB, AM and FM on transmit-capable profiles; FT8 keeps its existing controls.
+In **Radio** only, hold **P** or hold the **Talk** button. In **Settings → Audio**, refresh the microphone list and select a physical internal or USB capture device, or leave Automatic selected (USB preferred). Disconnect before saving changes. The uConsole has no built-in microphone and still needs a USB microphone. A missing explicitly selected device prevents PTT rather than switching to another microphone. Wait for the red TX indicator before speaking, then release to return to receive. The Mic slider controls the saved input level. Voice PTT is available in LSB, USB, AM and FM on transmit-capable profiles; FT8 keeps its existing controls.
 
 No microphone means no key-up. Switching views, losing focus, stopping TX or closing the app releases voice PTT. Normal release finishes the short buffered audio tail; emergency stop skips that tail. SWR above 2.0, ALC redline, stale telemetry, mic loss, stalled audio and a three-minute TX limit stop voice. Press Enter in Radio to request TX-warning clearance. The radio’s previous input/DATA/offset settings are restored after receive is confirmed. Live USB-mic/RF testing is pending.
 
@@ -127,17 +127,21 @@ No microphone means no key-up. Switching views, losing focus, stopping TX or clo
 
 ICOMzero checks GitHub Releases when opened, unless **Check for updates at launch** is disabled. The status beside the app version shows checking, up-to-date, available-update or unavailable-check results. Click it to open **Logging & updates** without stopping the current radio session. Download progress and installation controls are shown there; disconnect before installing.
 
-Use **Settings → Logging & updates → Check for updates**. The desktop updater selects the **icomzero-desktop** asset and verifies SHA-256; the Cardputer updater continues to select its own asset. The desktop installer also checks the package’s platform marker before installation. Settings and logs are preserved. Fully close/reopen the app after an update.
+Use **Settings → Logging & updates → Check for updates**. The desktop updater selects the **icomzero-desktop** asset for its native CPU architecture and verifies SHA-256; the Cardputer updater continues to select its own ARM64 asset. The desktop installer checks both architecture and the platform marker. Settings and logs are preserved. Fully close/reopen the app after an update. If running from source outside a Debian/Ubuntu package installation, update the source checkout and rebuild manually rather than installing through the Debian package updater.
 
-## Build on ARM64 Debian
+## Build on Debian or Ubuntu
 
 ```sh
-sudo apt install build-essential python3-tk python3-pil python3-pil.imagetk python3-numpy fonts-dejavu-core
+sudo apt install build-essential python3-tk python3-pil python3-pil.imagetk python3-numpy python3-paho-mqtt fonts-dejavu-core alsa-utils libasound2-plugins libnotify-bin
 make check
 make test
 make package-desktop
-sudo apt install ./build/icomzero-desktop_0.27.2-1_arm64.deb
+sudo apt install "./build/icomzero-desktop_$(python3 -c 'from app.version import VERSION; print(VERSION)')-1_$(dpkg --print-architecture).deb"
 ```
+
+The build recompiles both FT8/FT4 helpers, checks that their ELF architecture matches the package, and derives the minimum native library versions with `dpkg-shlibdeps`. Build on the target architecture; for distributable release packages, build on the oldest supported distribution (rather than a newer distribution whose glibc symbols may not exist on older machines). Desktop audio requires a working PulseAudio or PipeWire-Pulse session.
+
+To try the source without installing a package, run `make decoder`, then `python3 app/icomzero --desktop` from a graphical session. Other Linux distributions can use this path with equivalent compiler, Python/Tk/Pillow/NumPy/Paho MQTT, ALSA, desktop audio and notification utilities installed. The Debian package updater is not a general distribution installer.
 
 The existing `make package APPBUILDER=/path/to/AppBuilder` target still builds the Cardputer package. Desktop packaging does not require AppBuilder or install APPLaunch files.
 
@@ -145,7 +149,7 @@ The existing `make package APPBUILDER=/path/to/AppBuilder` target still builds t
 
 The uConsole port has been checked with native keyboard-driven menu/log navigation and text entry, live Icom receive audio, frequency/scope telemetry, spectrum zoom and disconnect cleanup. DSP/protocol and FT8 waveform checks run in the automated suite. No over-the-air test transmission was needed for the port; entering FT8 normally can start its existing automatic tuner sequence, so use the same antenna/clock/RF precautions as on Cardputer.
 
-Other ARM64 Debian desktop systems may work but have not received the same physical-device validation. The native frontend uses the available display area for additional decode/log rows and native controls.
+The desktop build targets ARM64 and AMD64 Linux; systems other than the uConsole have not yet received the same physical radio/audio validation. The native frontend uses the available display area for additional decode/log rows and native controls.
 
 **Auto CQ POTA** in FT8 repeatedly calls `CQ POTA` and handles inbound callers and queued replies without hunting other CQs. Stop it with Stop TX. POTA Hunt now acknowledges direct RR73/RRR exchanges with 73 and logs after successful TX, leaving undecoded received reports blank.
 

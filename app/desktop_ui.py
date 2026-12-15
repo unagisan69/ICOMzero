@@ -32,6 +32,7 @@ from profiles import FIELDS, STEPS, ProfileStore
 from update_session import UpdateSession
 from propagation import Reports
 from map_view import DesktopMap
+from voice import capture_devices
 
 BG = "#0a1117"
 PANEL = "#101b23"
@@ -154,7 +155,16 @@ class DesktopApp:
         self.root.geometry(
             f"{min(1240,self.root.winfo_screenwidth()-40)}x{min(680,self.root.winfo_screenheight()-50)}"
         )
-        self.root.minsize(900, 560)
+        # XWayland can report 96 DPI even when KDE scales fonts via Xft.
+        # Size the fixed canvas artwork and window from actual text metrics.
+        line_height = self.root.tk.call(
+            "font", "metrics", ("DejaVu Sans", 10), "-linespace"
+        )
+        self.nav_scale = max(1.0, line_height / 20)
+        self.root.minsize(
+            min(round(900 * self.nav_scale), self.root.winfo_screenwidth() - 40),
+            min(round(560 * self.nav_scale), self.root.winfo_screenheight() - 50),
+        )
         self.root.configure(bg=BG)
         self.root.attributes("-fullscreen", fullscreen)
         if not fullscreen:
@@ -257,7 +267,7 @@ class DesktopApp:
             background=PANEL,
             fieldbackground=PANEL,
             foreground=TEXT,
-            rowheight=21,
+            rowheight=max(21, line_height + 4),
             font=("DejaVu Sans", 10),
             borderwidth=0,
             bordercolor=PANEL,
@@ -313,7 +323,7 @@ class DesktopApp:
             bordercolor=PANEL,
             lightcolor=PANEL,
             darkcolor=PANEL,
-            padding=(22, 8),
+            padding=(9, 8),
         )
         self.style.configure(
             "Treeview.Heading",
@@ -407,8 +417,8 @@ class DesktopApp:
             self.tabs.add(frame, text=title)
             item = tk.Canvas(
                 self.nav,
-                width=138,
-                height=42,
+                width=round(138 * self.nav_scale),
+                height=round(42 * self.nav_scale),
                 background=BG,
                 highlightthickness=0,
                 takefocus=True,
@@ -455,7 +465,7 @@ class DesktopApp:
 
     def show_updates(self):
         self.tabs.select(self.frames["settings"])
-        self.settings_tabs.select(2)
+        self.settings_tabs.select(3)
 
     def refresh_update_status(self):
         state = self.update.state
@@ -676,6 +686,9 @@ class DesktopApp:
         ):
             canvas.create_oval(117, 17, 125, 25, fill="#ff656f", outline="")
 
+        # Canvas.scale moves text anchors while preserving native font sizes.
+        canvas.scale("all", 0, 0, self.nav_scale, self.nav_scale)
+
     def refresh_tabs(self):
         rx = self.sessions.rx
         self.ft8_alert = bool(
@@ -777,7 +790,7 @@ class DesktopApp:
             "<ButtonRelease-1>", lambda _: self.voice_release("pointer")
         )
         self.voice_label = self.label(
-            talk, "USB microphone required", style="Muted.TLabel"
+            talk, "Microphone required", style="Muted.TLabel"
         )
         self.voice_label.pack(side="left", padx=12)
         self.mic_level = tk.DoubleVar(value=self.store.read().get("voice_level", 50))
@@ -1676,13 +1689,16 @@ class DesktopApp:
         station = ttk.Frame(self.settings_tabs, padding=16)
         digital = ttk.Frame(self.settings_tabs, padding=16)
         logging = ttk.Frame(self.settings_tabs, padding=16)
+        audio = ttk.Frame(self.settings_tabs, padding=16)
         for child, title in (
             (radio, "Radio profiles"),
             (station, "Station"),
             (digital, "FT8 / FT4"),
             (logging, "Logging & updates"),
+            (audio, "Audio"),
         ):
             self.settings_tabs.add(child, text=title)
+        self.build_audio_settings(audio)
         top = ttk.Frame(radio)
         top.pack(fill="x")
         self.profile_choice = tk.StringVar()
@@ -1905,6 +1921,58 @@ class DesktopApp:
         self.update_progress = ttk.Progressbar(updates, maximum=1, length=260)
         self.update_progress.pack(fill="x")
 
+    def build_audio_settings(self, frame):
+        automatic = "Automatic (prefer USB)"
+        self.mic_choices = {automatic: ""}
+        saved = self.store.read().get("voice_device", "")
+        if saved:
+            self.mic_choices[saved] = saved
+        self.mic_choice = self.tk.StringVar(value=saved or automatic)
+        self.label(frame, "Voice microphone").pack(anchor="w")
+        self.mic_combo = self.ttk.Combobox(
+            frame, textvariable=self.mic_choice, state="readonly",
+            values=list(self.mic_choices), width=54,
+        )
+        self.mic_combo.pack(anchor="w", pady=8, fill="x")
+        self.mic_combo.configure(postcommand=lambda: self.safe(self.refresh_microphones))
+        buttons = self.ttk.Frame(frame)
+        buttons.pack(anchor="w")
+        self.button(buttons, "Refresh microphones", self.refresh_microphones).pack(
+            side="left", padx=(0, 8)
+        )
+        self.button(
+            buttons, "Save microphone", self.save_microphone, style="Accent.TButton"
+        ).pack(side="left")
+        self.label(
+            frame,
+            "Choose a connected internal or USB microphone. Disconnect before saving. "
+            "Automatic prefers USB; a missing selected microphone prevents PTT.",
+            style="Muted.TLabel", wraplength=540,
+        ).pack(anchor="w", pady=12)
+
+    def refresh_microphones(self):
+        selected = self.mic_choices.get(self.mic_choice.get(), "")
+        devices = capture_devices()
+        choices = {"Automatic (prefer USB)": ""}
+        choices.update({d.label: d.device for d in devices})
+        if selected and selected not in choices.values():
+            choices[selected + " (unavailable)"] = selected
+        self.mic_choices = choices
+        self.mic_combo.configure(values=list(choices))
+        self.mic_choice.set(next(k for k, v in choices.items() if v == selected))
+        self.notify(
+            f"{len(devices)} microphone device(s) found"
+            if devices else "No hardware microphones found"
+        )
+
+    def save_microphone(self):
+        self.require_disconnected()
+        selected = self.mic_choices[self.mic_choice.get()]
+        if selected and selected not in {d.device for d in capture_devices()}:
+            raise ValueError("Selected microphone unavailable; refresh microphones")
+        self.store.preference("voice_device", selected)
+        self.notify("Microphone saved")
+
     def refresh_profiles(self, select=None):
         data = self.store.read()
         self.profiles = {r["name"]: r for r in data["radios"]}
@@ -2018,7 +2086,7 @@ class DesktopApp:
 
         password = simpledialog.askstring(
             "Install update",
-            "uConsole administrator password:",
+            "Linux administrator password:",
             show="•",
             parent=self.root,
         )
@@ -2363,7 +2431,7 @@ class DesktopApp:
                     self.voice_release()
             voice = rx.voice if rx and s.mode == "radio" else None
             voice_ui = (
-                voice.status if voice else "USB microphone required",
+                voice.status if voice else "Microphone required",
                 bool(voice and voice.state == "tx"),
                 bool(
                     rx

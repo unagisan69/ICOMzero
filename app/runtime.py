@@ -2,6 +2,8 @@
 
 import os
 from pathlib import Path
+import platform as host_platform
+import struct
 
 
 def target():
@@ -27,9 +29,26 @@ def playback_env():
     return env
 
 
+def package_architecture(platform=None):
+    """Return the supported native Debian package architecture."""
+    if (platform or target()) != "desktop":
+        return "arm64"
+    machine = host_platform.machine().lower()
+    architecture = {
+        "aarch64": "arm64",
+        "arm64": "arm64",
+        "x86_64": "amd64",
+        "amd64": "amd64",
+    }.get(machine)
+    if not architecture or struct.calcsize("P") != 8:
+        raise ValueError("No desktop Debian package for this architecture")
+    return architecture
+
+
 def release_asset(version, platform=None):
-    prefix = "icomzero-desktop" if (platform or target()) == "desktop" else "icomzero"
-    return f"{prefix}_{version}-1_arm64.deb"
+    platform = platform or target()
+    prefix = "icomzero-desktop" if platform == "desktop" else "icomzero"
+    return f"{prefix}_{version}-1_{package_architecture(platform)}.deb"
 
 
 KEYBOARD_PATHS = (

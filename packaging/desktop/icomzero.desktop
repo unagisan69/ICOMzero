@@ -6,5 +6,5 @@ Exec=icomzero --desktop
 Icon=icomzero
 Terminal=false
 Categories=Network;HamRadio;
-Keywords=Icom;Kenwood;SDR;FT8;CW;uConsole;
+Keywords=Icom;Kenwood;SDR;FT8;FT4;CW;Linux;uConsole;
 StartupWMClass=ICOMzero

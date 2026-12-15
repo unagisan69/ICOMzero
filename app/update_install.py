@@ -153,9 +153,11 @@ def _install(path, digest, version, report, cache_dir):
         if sha.hexdigest() != digest:
             raise ValueError("Checksum mismatch")
         report.enter("metadata")
+        from runtime import package_architecture, target as runtime_target
+
         for field, expected in [
             ("Package", "icomzero"),
-            ("Architecture", "arm64"),
+            ("Architecture", package_architecture(runtime_target())),
             ("Version", version),
         ]:
             value = subprocess.check_output(
@@ -163,8 +165,6 @@ def _install(path, digest, version, report, cache_dir):
             ).strip()
             if value != expected:
                 raise ValueError("Wrong package metadata")
-        from runtime import target as runtime_target
-
         if runtime_target() == "desktop":
             platform = subprocess.check_output(
                 ["dpkg-deb", "-f", str(target), "X-ICOMzero-Platform"], text=True

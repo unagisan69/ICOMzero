@@ -4,20 +4,23 @@
 
 # ICOMzero
 
-**Your radio, on your Cardputer or uConsole.**
+**Your radio on a Linux PC, laptop, uConsole or Cardputer Zero.**
 
 Direct network listening · Live waterfall · CW receive & text keyer · FT8 / FT4 contacts & logging · Live reception map
 
 [![Latest release](https://img.shields.io/github/v/release/unagisan69/ICOMzero?style=flat-square)](https://github.com/unagisan69/ICOMzero/releases/latest)
+[![Linux desktop](https://img.shields.io/badge/Linux_desktop-AMD64_%7C_ARM64-173c49?style=flat-square)](#on-linux-desktops-including-uconsole)
 [![Cardputer Zero](https://img.shields.io/badge/Cardputer_Zero-App_Store-70edbb?style=flat-square)](#install)
 [![Share code ICMZ](https://img.shields.io/badge/share_code-ICMZ-173c49?style=flat-square)](#install)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
-[uConsole guide](docs/UCONSOLE.md) · [简体中文设置教程](docs/SETUP.zh-CN.md) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Supported radios](#supported-radios) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md) · [Donate](#support-icomzero)
+[Linux desktop & uConsole guide](docs/UCONSOLE.md) · [简体中文设置教程](docs/SETUP.zh-CN.md) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Supported radios](#supported-radios) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md) · [Donate](#support-icomzero)
 
 </div>
 
-ICOMzero connects a **Cardputer Zero running the stock M5Stack Debian image** or a **uConsole running ARM64 Debian** directly to a supported Icom or Kenwood network radio. Listen, tune, read CW, or work FT8/FT4 from the handheld—without a computer bridge.
+**ICOMzero now runs on standard Linux desktops and laptops.** Connect directly to a supported Icom or Kenwood network radio to listen, tune, decode CW and work FT8 or FT4. You can use your PC on its own, without a handheld or a separate radio bridge.
+
+The [Linux desktop app](#on-linux-desktops-including-uconsole) supports **Intel and AMD PCs (AMD64)** and **64-bit ARM computers (ARM64)**, including the uConsole. The same codebase also supports the **Cardputer Zero** running the stock M5Stack Debian image.
 
 | Radio & waterfall | FT8 contacts |
 | :---: | :---: |
@@ -35,15 +38,33 @@ ICOMzero connects a **Cardputer Zero running the stock M5Stack Debian image** or
 2. Search for **ICOMzero**, or use share code **`ICMZ`**.
 3. Install, then open **ICOMzero** from APPLaunch.
 
-### On uConsole
+### On Linux desktops, including uConsole
 
-Download the **desktop ARM64 package** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest), then install it on the uConsole:
+On Debian, Ubuntu and Kubuntu, run `dpkg --print-architecture` to choose the right desktop package.
+
+| Computer | Architecture | Package filename |
+| --- | --- | --- |
+| 64-bit Intel or AMD desktop or laptop | `amd64` | `icomzero-desktop_<version>-1_amd64.deb` |
+| 64-bit ARM computer, including uConsole | `arm64` | `icomzero-desktop_<version>-1_arm64.deb` |
+
+Download the matching desktop package and `SHA256SUMS` from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). If your architecture is missing or the package requires a newer glibc, [build from source on your machine](docs/UCONSOLE.md#build-on-debian-or-ubuntu).
+
+Run these commands in the download directory, replacing the example version with the one you downloaded.
 
 ```sh
-sudo apt install ./icomzero-desktop_0.27.2-1_arm64.deb
+version=0.27.2
+package="icomzero-desktop_${version}-1_$(dpkg --print-architecture).deb"
+awk -v file="$package" '$2 == file || $2 == "*" file' SHA256SUMS | sha256sum --check - &&
+    sudo apt install "./$package"
 ```
 
-Open **ICOMzero** from the desktop menu. The native desktop interface has crisp system fonts, a full-width spectrum/waterfall, and persistent **Radio · CW · FT8 · FT4 · Map · Log · Settings** navigation in a left sidebar. View or sync Log and browse Settings while Radio or FT8 continues. Switching Radio ↔ FT8 hands off the radio connection. **Ctrl+1–7** selects tabs and **Ctrl+Space** stops TX from any tab. The window opens maximized and remains resizable. Hold **P** or the **Talk** button for Radio voice PTT with a USB microphone. The interface is keyboard-first: **↑/↓ navigate**, **←/→ tune**, **Ctrl+↑/↓ zoom**, **Ctrl+←/→ volume**, **Ctrl+M mute**. Click the spectrum/waterfall to tune; its history stays aligned while retuning. Green/red band-edge guides show Region 2 boundaries. The dedicated CW workspace has a closer waterfall restricted to the band’s CW segment, scrollable decoding, CQ and typed-text controls. Desktop alerts report saved QSOs and errors. Trackball navigation is optional. **Ctrl+Enter** toggles fullscreen; **Ctrl+Q** quits safely. Profiles and logs use the same private format as Cardputer.
+Open **ICOMzero** from the desktop menu or run `icomzero --desktop`. The window opens maximized and can be resized. The sidebar gives you access to Radio, CW, FT8, FT4, Map, Log and Settings.
+
+- Click the waterfall to tune, or use **←/→** to tune and **Ctrl+↑/↓** to zoom.
+- Select an internal or USB microphone in **Settings → Audio**. In Radio, hold **P** or **Talk** for voice PTT. **Ctrl+Space** stops transmission from any tab.
+- Use **Ctrl+1–7** to switch tabs, **Ctrl+Enter** for fullscreen and **Ctrl+Q** to quit. You can browse the log and settings while reception continues.
+
+Desktop testing on Kubuntu with KDE Plasma included HiDPI scaling, internal microphone capture and live receive audio from an IC-7300MK2. Profiles and logs use the same format as on Cardputer Zero.
 
 [Installation, full controls and migration →](docs/UCONSOLE.md)
 
@@ -116,8 +137,8 @@ Measured RF output can differ from the power setting. Network-polled SWR/ALC pro
 
 - **Heard me** plots PSK Reporter reports for your callsign, with SNR, distance and report age.
 - **I heard** includes local FT8/FT4 decodes and reports received by your callsign. **QSOs** shows recent onboard contacts with known grids.
-- Filter by band, mode and 15 minutes to 24 hours. Select stations with the keyboard or, on uConsole, click map markers.
-- **uConsole:** open the Map sidebar tab. **Cardputer:** choose Map in the launcher, or **M / Tab → Map** inside FT8/FT4. Digital reception and automation continue while viewing Map. On Cardputer, Tab/Esc returns to decodes and Space stops digital TX; uConsole keeps Ctrl+Space / Stop TX available.
+- Filter by band, mode and 15 minutes to 24 hours. Select stations with the keyboard or, on Linux desktops, click map markers.
+- **Linux desktop and uConsole:** open the Map sidebar tab. **Cardputer:** choose Map in the launcher, or **M / Tab → Map** inside FT8/FT4. Digital reception and automation continue while viewing Map. On Cardputer, Tab/Esc returns to decodes and Space stops digital TX; the desktop app keeps Ctrl+Space / Stop TX available.
 - Offline world background and cached spots; internet is needed for live reports. Locations are approximate grid centers and reports show observed reception, not complete coverage. No map API key is needed and ICOMzero does not upload spots.
 
 [Map controls and data sources →](docs/USER_GUIDE.md#reception-map)
@@ -154,9 +175,9 @@ Newest QSO is **#1**, with a **Country** column from the offline callsign databa
 | **POTA Hunt** | Monitor only POTA/SOTA CQs with a direct R-report; answer and queue stations calling you directly using the standard exchange, allow three unanswered attempts per stage, then rest and resume monitoring. |
 | **Session journals** | Keep private timestamped decodes, frequencies, decisions, queue events, TX outcomes and stop reasons for later review. |
 
-**Digital preferences:** use the FT8 / FT4 settings tab on uConsole or Settings in the Cardputer digital menu. Toggle worked-contact visibility, all decodes, and indefinite Auto CQ; choose CQ rounds, targets and attempt limits. Visibility applies immediately; automation preferences apply at its next start.
+**Digital preferences:** use the FT8 / FT4 settings tab on the Linux desktop or Settings in the Cardputer digital menu. Toggle worked-contact visibility, all decodes, and indefinite Auto CQ; choose CQ rounds, targets and attempt limits. Visibility applies immediately; automation preferences apply at its next start.
 
-Choose **FT4** on the Cardputer main menu, or choose the separate **FT4** sidebar tab on uConsole. Both protocols offer the same manual CQ/reply, Auto CQ, Auto CQ POTA, POTA Hunt and caller-queue controls. FT4 uses 7.5-second UTC periods and its own band frequencies; logged and hidden worked stations are separated by mode. POTA Hunt keeps monitoring immediately after a successful QSO.
+Choose **FT4** on the Cardputer main menu, or choose the separate **FT4** sidebar tab on the Linux desktop. Both protocols offer the same manual CQ/reply, Auto CQ, Auto CQ POTA, POTA Hunt and caller-queue controls. FT4 uses 7.5-second UTC periods and its own band frequencies; logged and hidden worked stations are separated by mode. POTA Hunt keeps monitoring immediately after a successful QSO.
 
 Automation starts only when you explicitly select it. Stop Transmit, exit, relevant setting/band changes and faults stop it; a fault does not automatically restart a session.
 
@@ -193,7 +214,7 @@ QRZ API access may require a subscription. A local save notification does not me
 | Key | Action |
 | --- | --- |
 | **Enter** | Start / stop listening; clear a TX warning |
-| **Hold P** | Microphone PTT in Radio (built-in mic on Cardputer; USB mic on uConsole) |
+| **Hold P** | Microphone PTT in Radio (built-in mic on Cardputer; internal or USB mic on Linux desktops) |
 | **Z / C** | Tune down / up; hold to repeat |
 | **B** | Choose band |
 | **S** | Radio settings: band, step, mode, CW decoder and tone |
@@ -242,14 +263,14 @@ bc1qfza9fgyrp7pe8kule4g690mhz7gavat8chqdu5
 
 Thank you for supporting the project!
 
-Voice PTT is available only in **Radio**. Hold **P**, wait for TX, then speak; release to receive. uConsole also has a hold-to-talk button and vertical icon navigation. Its USB microphone must be connected before PTT can key. Live USB-mic/RF validation remains pending.
+Voice PTT is available only in **Radio**. Hold **P**, wait for TX, then speak; release to receive. The desktop has a hold-to-talk button and vertical icon navigation. Select internal or USB capture in Settings → Audio; uConsole requires a USB microphone. Live desktop microphone/RF validation remains pending.
 
 ## Guides & project
 
 - [Complete user guide](docs/USER_GUIDE.md) — setup, operating details, automation, logging, protection and diagnostics.
 - [Build and test](docs/USER_GUIDE.md#build-and-test) — source builds, AppBuilder packaging and SSH diagnostics.
 - [Changelog](CHANGELOG.md) — release history and fixes.
-- [Releases](https://github.com/unagisan69/ICOMzero/releases) — ARM64 packages and checksums.
+- [Releases](https://github.com/unagisan69/ICOMzero/releases) — architecture-specific packages and checksums.
 - [Report an issue](https://github.com/unagisan69/ICOMzero/issues) — include app version, radio model and error text; remove credentials from attachments.
 
 Built with reference to [wfview](https://github.com/wf-group/wfview), [ft8_lib](https://github.com/kgoba/ft8_lib) and [CardputerZero AppBuilder](https://github.com/CardputerZero/AppBuilder). The updater is adapted from [MeshCore Zero](https://github.com/unagisan69/meshcore-zero). See the [guide credits](docs/USER_GUIDE.md#credits) and bundled notices for attribution.

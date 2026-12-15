@@ -133,7 +133,7 @@ class DesktopNotificationTests(unittest.TestCase):
         ui.sessions.stop_tx.assert_not_called()
         ui.show_updates()
         ui.tabs.select.assert_called_once_with(ui.frames["settings"])
-        ui.settings_tabs.select.assert_called_once_with(2)
+        ui.settings_tabs.select.assert_called_once_with(3)
         ui.sessions.stop_tx.assert_not_called()
         ui.update.state = "offline"
         ui.refresh_update_status()

@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import re
 import tempfile
 import uuid
 
@@ -179,10 +180,19 @@ class ProfileStore:
         self.write(data)
 
     def preference(self, key, value):
-        if key not in ("check_updates", "voice_level"):
+        if key not in ("check_updates", "voice_level", "voice_device"):
             raise ValueError("Unknown app preference")
         data = self.read()
-        data[key] = (
-            max(0, min(100, int(value))) if key == "voice_level" else bool(value)
-        )
+        if key == "voice_device":
+            if not isinstance(value, str) or (
+                value and not re.fullmatch(
+                    r"plughw:CARD=[A-Za-z0-9_-]+,DEV=\d+", value
+                )
+            ):
+                raise ValueError("Choose an available microphone or Automatic")
+            data[key] = value
+        elif key == "voice_level":
+            data[key] = max(0, min(100, int(value)))
+        else:
+            data[key] = bool(value)
         self.write(data)

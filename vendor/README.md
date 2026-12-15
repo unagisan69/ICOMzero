@@ -4,6 +4,9 @@
 `ft8_lib/UPSTREAM_COMMIT`. Decoder, encoder, message parsing, FFT and monitor sources are built. The MIT license is retained, together
 with the KISS FFT BSD-3-Clause attribution and license.
 
+The vendored message parser uses C99 `PRIx64` for logging `uint64_t` values
+so its format strings match the ABI on both ARM64 and AMD64.
+
 `native/ft8_decode.c` adapts upstream's `demo/decode_ft8.c` to receive 12 kHz
 mono S16_LE PCM on standard input and print time offset, audio Hz and message
 as TSV. Changes remove transmission/WAV dependencies and the upstream sync

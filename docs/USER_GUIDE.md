@@ -71,9 +71,9 @@ The automatic detector searches roughly **200–2800 Hz**, confirms a stable key
 
 The startup menu has **Radio**, **FT8**, **Log** and **Settings** icon cards. The active radio name and installed version appear above them. Exit Radio/FT8 before changing the active connection in **Settings → Radios**. Names may be up to 32 characters; cloned profiles copy connection details and tuning step, then can be edited independently. Volume/mute and FT8 logging preferences remain app-wide.
 
-**Settings → Check for updates** checks stable releases from this GitHub repository. Launch checks run in the background with a seven-second limit; offline checks do not block the menu or interrupt a radio session. **Launch update check** can be turned off. When an update is available, choose View update and Download. The app shows transferred bytes and a progress bar, verifies SHA-256, then asks for the **device administrator password** to install. This is separate from radio/API credentials and is never saved. Installation validates package name, version and ARM64 architecture, refuses downgrades, and reports APT installation progress. Download can be cancelled; an installation already in progress is allowed to finish. Choose Restart after completion. Settings and QSO history are preserved. Private bounded timing logs contain stages/durations only; root installation output goes to `/var/log/icomzero-update.log`.
+**Settings → Check for updates** checks stable releases from this GitHub repository. Launch checks run in the background with a seven-second limit; offline checks do not block the menu or interrupt a radio session. **Launch update check** can be turned off. When an update is available, choose View update and Download. The app shows transferred bytes and a progress bar, verifies SHA-256, then asks for the **device administrator password** to install. This is separate from radio/API credentials and is never saved. Installation validates package name, version and native package architecture (ARM64 or AMD64 on desktop), refuses downgrades, and reports APT installation progress. Download can be cancelled; an installation already in progress is allowed to finish. Choose Restart after completion. Settings and QSO history are preserved. Private bounded timing logs contain stages/durations only; root installation output goes to `/var/log/icomzero-update.log`.
 
-The updater is adapted from [MeshCore Zero](https://github.com/unagisan69/meshcore-zero); its MIT notice is included in `docs/meshcore-updater-LICENSE`. Release maintainers must upload both `icomzero_VERSION-1_arm64.deb` (Cardputer) and `icomzero-desktop_VERSION-1_arm64.deb` (uConsole/Linux), plus **SHA256SUMS** containing both filenames, together for a stable `vVERSION` release. SHA256SUMS names the package file without a path. The updater accepts only matching release assets from this repository over HTTPS.
+The updater is adapted from [MeshCore Zero](https://github.com/unagisan69/meshcore-zero); its MIT notice is included in `docs/meshcore-updater-LICENSE`. Release maintainers must upload `icomzero_VERSION-1_arm64.deb` (Cardputer), `icomzero-desktop_VERSION-1_arm64.deb` (uConsole/Linux ARM64), and `icomzero-desktop_VERSION-1_amd64.deb` (Linux Intel/AMD), plus **SHA256SUMS** containing all three filenames, together for a stable `vVERSION` release. SHA256SUMS names each package file without a path. The updater accepts only matching release assets from this repository over HTTPS.
 
 ## Onboard logbook
 
@@ -177,7 +177,7 @@ The decoder/encoder uses [ft8_lib](https://github.com/kgoba/ft8_lib). Reports ar
 
 ## Build and test
 
-On Debian or the Cardputer itself:
+For Debian/Ubuntu desktops, see [Build on Debian or Ubuntu](UCONSOLE.md#build-on-debian-or-ubuntu). To build the Cardputer package on ARM64 Debian or the Cardputer itself:
 
 ```sh
 git clone https://github.com/CardputerZero/AppBuilder.git ../AppBuilder

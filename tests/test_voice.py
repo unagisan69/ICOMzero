@@ -251,16 +251,23 @@ class DevicesAndProtection(unittest.TestCase):
         self.assertIn("--buffer-time=100000", spawn.call_args.args[0])
         self.assertEqual(spawn.call_args.kwargs["bufsize"], 0)
 
-    def test_usb_selection_rejects_internal_or_monitor_fallback(self):
-        result = SimpleNamespace(stdout="card 0: Internal [Codec], device 0: Capture\n")
+    def test_desktop_prefers_usb_but_accepts_internal_hardware(self):
+        result = SimpleNamespace(
+            returncode=0, stdout="card 0: Internal [Codec], device 0: Capture\n"
+        )
         with patch("voice.subprocess.run", return_value=result), patch(
             "voice.Path.exists", return_value=False
         ):
-            with self.assertRaisesRegex(ValueError, "USB microphone"):
-                capture_device("desktop")
+            self.assertEqual(
+                capture_device("desktop", ""), "plughw:CARD=Internal,DEV=0"
+            )
             self.assertEqual(capture_device("cardputer"), "plughw:0,0")
             result.stdout += "card 2: USB [USB Audio], device 1: USB Capture\n"
-            self.assertEqual(capture_device("desktop"), "plughw:2,1")
+            self.assertEqual(capture_device("desktop", ""), "plughw:CARD=USB,DEV=1")
+            self.assertEqual(
+                capture_device("desktop", "plughw:CARD=Internal,DEV=0"),
+                "plughw:CARD=Internal,DEV=0",
+            )
 
     def test_physical_key_state_is_fail_closed(self):
         def pressed(fd, op, data, mutate):

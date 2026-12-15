@@ -207,7 +207,7 @@ class Receiver:
                     player = None
                 if player is None:
                     if now >= startup_deadline:
-                        raise RadioError("Cardputer audio output unavailable")
+                        raise RadioError("Audio output unavailable")
                     if now - last_start < 0.25:
                         return
                     self.update("Opening audio output")
@@ -2112,7 +2112,7 @@ def main():
     modes.add_argument("--test-audio", type=float, metavar="SECONDS")
     modes.add_argument("--check-display", action="store_true", help=argparse.SUPPRESS)
     frontend=parser.add_mutually_exclusive_group()
-    frontend.add_argument("--desktop", action="store_true", help="Use the Linux desktop window (uConsole)")
+    frontend.add_argument("--desktop", action="store_true", help="Use the Linux desktop window")
     frontend.add_argument("--cardputer", action="store_true", help="Use the Cardputer LCD and keypad")
     parser.add_argument("--fullscreen", action="store_true", help="Start the desktop window fullscreen")
     parser.add_argument("--audio-device", help="ALSA playback device (default: pulse)")
@@ -2146,9 +2146,12 @@ def main():
             parser.error("--test-audio requires 0 < seconds <= 120")
         rx = Receiver(lambda status: print(status, flush=True))
         rx.start(connection(load()))
-        rx.thread.join(timeout=args.test_audio)
-        rx.stop.set()
-        rx.thread.join(timeout=2)
+        try:
+            rx.thread.join(timeout=args.test_audio)
+        finally:
+            # Icom logout alone may take two seconds, before aplay drains.
+            rx.stop.set()
+            rx.thread.join()
         print(f"RX packets {rx.packets}, ALSA bytes queued {rx.written}, queue drops {rx.dropped}")
         return int(rx.busy() or not rx.written or rx.status != "Disconnected")
     else:

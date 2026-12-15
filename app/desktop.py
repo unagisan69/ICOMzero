@@ -81,7 +81,7 @@ class Context:
         self.display = None
         self.image = self.photo = None
         self.root = tk.Tk(className="ICOMzero")
-        self.root.title("ICOMzero · uConsole · " + app["VERSION"])
+        self.root.title("ICOMzero · Linux · " + app["VERSION"])
         self.root.configure(background="#101a21")
         self.root.minsize(640, 390)
         width = min(1100, self.root.winfo_screenwidth() - 60)
