@@ -1,6 +1,7 @@
 """Native desktop widgets and independent, persistent application tabs."""
 
 from digital import protocol
+from telemetry_recovery import telemetry_fault
 
 from datetime import datetime, timezone
 import hashlib
@@ -1122,16 +1123,25 @@ class DesktopApp:
         self.ft8_bands.bind(
             "<<ComboboxSelected>>", lambda _: self.safe(self.change_ft8_band)
         )
+        self.automation_buttons = {}
+        self.style.configure(
+            "ActiveMode.TButton", background="#285c43", foreground="#e0ffe9"
+        )
+        self.style.configure(
+            "RecoveryMode.TButton", background="#715522", foreground="#fff0bd"
+        )
         for label, action in (
             ("Auto CQ", "auto_cq"),
+            ("POTA Hunt", "pota_hunt"),
             ("Auto CQ POTA", "auto_cq_pota"),
             ("Call CQ", "cq"),
-            ("POTA Hunt", "pota_hunt"),
             ("Tune antenna", "tune"),
         ):
-            self.button(bar, label, lambda action=action: self.ft8_action(action)).pack(
-                side="left", padx=3
+            button = self.button(
+                bar, label, lambda action=action: self.ft8_action(action)
             )
+            button.pack(side="left", padx=3)
+            self.automation_buttons[action] = (button, label)
         self.ft8_info = self.label(
             frame,
             "Connect to receive. Antenna tuning may briefly transmit after band selection.",
@@ -1211,6 +1221,7 @@ class DesktopApp:
             action in ("auto_cq", "auto_cq_pota", "pota_hunt")
             and self.sessions.station
             and self.sessions.station.auto_active
+            and self.sessions.station.automation_action == action
         ):
             self.sessions.stop_tx()
             return
@@ -2188,6 +2199,20 @@ class DesktopApp:
             )
         else:
             info = status
+        recovering = bool(s.station and getattr(s.station, "recovering", False))
+        active_action = getattr(s.station, "automation_action", None)
+        for action, (button, label) in getattr(self, "automation_buttons", {}).items():
+            active = action == active_action
+            button.configure(
+                text=(("⟳ " if recovering else "● ") if active else "") + label,
+                style=(
+                    ("RecoveryMode.TButton" if recovering else "ActiveMode.TButton")
+                    if active
+                    else "TButton"
+                ),
+            )
+        if s.rx.radio_state.get("telemetry_wait") and not recovering:
+            info += "  ·  Waiting for meter replies"
         self.ft8_info.configure(text=info)
         if s.dial:
             name = next((name for name, hz in s.bands() if hz == s.dial), "")
@@ -2321,11 +2346,17 @@ class DesktopApp:
                     )
                 ):
                     station_error = status
+            recovering = bool(s.station and getattr(s.station, "recovering", False))
+            if recovering and (not fault or telemetry_fault(fault)):
+                fault = None
+                connection_error = station_error = ""
             error = fault or s.error or connection_error or station_error
             if error and error != self.alert_error:
                 self.alerts.send("ICOMzero error", str(error), error=True)
             self.alert_error = error
-            if fault:
+            if recovering and not fault:
+                self.notice.configure(text=s.station.status, foreground="#e6c273")
+            elif fault:
                 self.notice.configure(text="TX stopped · " + str(fault), foreground=RED)
             elif s.error:
                 self.notice.configure(text=s.error, foreground=RED)

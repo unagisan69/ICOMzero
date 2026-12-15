@@ -40,7 +40,7 @@ ICOMzero connects a **Cardputer Zero running the stock M5Stack Debian image** or
 Download the **desktop ARM64 package** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest), then install it on the uConsole:
 
 ```sh
-sudo apt install ./icomzero-desktop_0.25.1-1_arm64.deb
+sudo apt install ./icomzero-desktop_0.26.1-1_arm64.deb
 ```
 
 Open **ICOMzero** from the desktop menu. The native desktop interface has crisp system fonts, a full-width spectrum/waterfall, and persistent **Radio · CW · FT8 · FT4 · Map · Log · Settings** navigation in a left sidebar. View or sync Log and browse Settings while Radio or FT8 continues. Switching Radio ↔ FT8 hands off the radio connection. **Ctrl+1–7** selects tabs and **Ctrl+Space** stops TX from any tab. The window opens maximized and remains resizable. Hold **P** or the **Talk** button for Radio voice PTT with a USB microphone. The interface is keyboard-first: **↑/↓ navigate**, **←/→ tune**, **Ctrl+↑/↓ zoom**, **Ctrl+←/→ volume**, **Ctrl+M mute**. Click the spectrum/waterfall to tune; its history stays aligned while retuning. Green/red band-edge guides show Region 2 boundaries. The dedicated CW workspace has a closer waterfall restricted to the band’s CW segment, scrollable decoding, CQ and typed-text controls. Desktop alerts report saved QSOs and errors. Trackball navigation is optional. **Ctrl+Enter** toggles fullscreen; **Ctrl+Q** quits safely. Profiles and logs use the same private format as Cardputer.
@@ -54,7 +54,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.25.1-1_arm64.deb
+sudo apt install ./icomzero_0.26.1-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)
@@ -151,7 +151,7 @@ Newest QSO is **#1**, with a **Country** column from the offline callsign databa
 | **Auto CQ** | Send two own CQs, then try up to five eligible strong recent CQ stations twice each if unanswered. Advancing exchanges allow four unanswered attempts per stage. |
 | **Caller queue** | Queue stations answering during another exchange, then give fresh queued callers priority after the current contact. |
 | **Auto CQ POTA** | Repeatedly call CQ POTA and work inbound callers without CQ hunting, until stopped. |
-| **POTA Hunt** | Prioritize POTA/SOTA CQs with a direct R-report; also answer ordinary CQs using the standard exchange, allow three unanswered attempts per stage, then rest and resume monitoring. |
+| **POTA Hunt** | Monitor only POTA/SOTA CQs with a direct R-report; answer and queue stations calling you directly using the standard exchange, allow three unanswered attempts per stage, then rest and resume monitoring. |
 | **Session journals** | Keep private timestamped decodes, frequencies, decisions, queue events, TX outcomes and stop reasons for later review. |
 
 Choose **FT4** on the Cardputer main menu, or choose the separate **FT4** sidebar tab on uConsole. Both protocols offer the same manual CQ/reply, Auto CQ, Auto CQ POTA, POTA Hunt and caller-queue controls. FT4 uses 7.5-second UTC periods and its own band frequencies; logged and hidden worked stations are separated by mode. POTA Hunt keeps monitoring immediately after a successful QSO.
@@ -253,3 +253,5 @@ Voice PTT is available only in **Radio**. Hold **P**, wait for TX, then speak; r
 Built with reference to [wfview](https://github.com/wf-group/wfview), [ft8_lib](https://github.com/kgoba/ft8_lib) and [CardputerZero AppBuilder](https://github.com/CardputerZero/AppBuilder). The updater is adapted from [MeshCore Zero](https://github.com/unagisan69/meshcore-zero). See the [guide credits](docs/USER_GUIDE.md#credits) and bundled notices for attribution.
 
 **License:** [GNU GPL v3](LICENSE).
+
+Telemetry delays in FT8/FT4 show a pending indicator before a bounded receive-only connection recovery. Active automation stays highlighted. Confirmed high SWR/ALC remains a latched stop; user stop or close always cancels recovery.

@@ -255,6 +255,8 @@ class AutoCQ:
 
     def _pota_next(self, now):
         self._prune(now)
+        if self._queued(now):
+            return True
         if now < self.rest_until:
             return False
         self.sequence.status = "POTA Hunt monitoring"
@@ -262,7 +264,8 @@ class AutoCQ:
             (
                 m
                 for call, m in self.cqs.items()
-                if call not in self.completed
+                if activation_cq(m)
+                and call not in self.completed
                 and not self.worked(call)
                 and now >= self.pota_cooldown.get(call, 0)
             ),
@@ -270,7 +273,7 @@ class AutoCQ:
             reverse=True,
         )
         for message in candidates:
-            if self._target(message, "pota" if activation_cq(message) else "hunt"):
+            if self._target(message, "pota"):
                 return True
         return False
 
@@ -329,8 +332,6 @@ class AutoCQ:
         return True
 
     def _queued(self, now):
-        if self.mode == "pota":
-            return False
         self._prune(now)
         while self.queue:
             call, message = self.queue.popitem(last=False)
@@ -421,12 +422,7 @@ class AutoCQ:
         )
         eligible = valid and self.automatic_call(call)
         addressed_to_us = len(parts) == 3 and parts[0] == own
-        if (
-            valid
-            and call != s.partner
-            and self.worked(call)
-            and not (self.mode in ("auto", "pota_cq") and addressed_to_us)
-        ):
+        if valid and call != s.partner and self.worked(call) and not addressed_to_us:
             self.cqs.pop(call, None)
             self.queue.pop(call, None)
             self.record(
@@ -459,7 +455,6 @@ class AutoCQ:
         queued = False
         if (
             eligible
-            and self.mode != "pota"
             and len(parts) == 3
             and parts[0] == own
             and call != s.partner

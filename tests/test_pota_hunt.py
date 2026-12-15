@@ -31,9 +31,9 @@ class HuntTests(unittest.TestCase):
         self.auto.transmitted(p, True)
         return p
 
-    def test_ordinary_cq_uses_standard_exchange_and_hunt_keeps_running(self):
-        self.rx(101, "CQ W1AW FN31")
-        self.assertEqual(self.tx(102)[2], "W1AW K1ABC FN42")
+    def test_direct_non_activator_caller_gets_standard_exchange(self):
+        self.rx(101, "K1ABC W1AW FN31")
+        self.assertEqual(self.tx(102)[2], "W1AW K1ABC -12")
         self.assertFalse(self.seq.allow_unprompted_report)
         self.rx(103, "K1ABC W1AW -10")
         self.assertEqual(self.tx(104)[2], "W1AW K1ABC R-12")
@@ -49,6 +49,32 @@ class HuntTests(unittest.TestCase):
             )
         )
 
+    def test_ordinary_cqs_never_start_unsolicited_hunt_calls(self):
+        for slot in range(101, 121, 2):
+            self.rx(slot, "CQ W1AW FN31", 20)
+            self.auto.prepare()
+            self.assertEqual(self.seq.stage, "monitor")
+            self.assertIsNone(self.auto.next())
+        self.assertTrue(self.auto.active)
+
+    def test_non_activator_direct_caller_queues_during_exchange(self):
+        self.setUp_exchange()
+        self.rx(103, "K1ABC W2XYZ FN32")
+        self.assertIn("W2XYZ", self.auto.queue)
+        self.rx(103, "K1ABC W1AW RR73")
+        self.tx(104)
+        self.assertEqual(self.seq.stage, "monitor")
+        self.now.return_value = 106 * 15 + 0.05
+        self.auto.prepare()
+        self.assertEqual(self.seq.partner, "W2XYZ")
+        self.assertNotIn("W2XYZ", self.auto.queue)
+
+    def test_worked_direct_caller_is_not_hidden_from_hunt(self):
+        self.auto.worked = lambda _: True
+        self.rx(101, "K1ABC W1AW FN31")
+        self.auto.prepare()
+        self.assertEqual(self.seq.partner, "W1AW")
+
     def test_tagged_activator_has_priority_over_ordinary_cq(self):
         self.rx(101, "CQ W1AW FN31", 10)
         self.rx(101, "CQ POTA W2XYZ FN32", -20)
@@ -56,13 +82,14 @@ class HuntTests(unittest.TestCase):
         self.assertEqual(self.seq.partner, "W2XYZ")
         self.assertEqual(self.seq.stage, "rreport")
 
-    def test_worked_activator_does_not_prevent_answering_ordinary_station(self):
+    def test_worked_activator_does_not_trigger_ordinary_cq_fallback(self):
         self.auto.worked = lambda call: call == "W2XYZ"
         self.rx(101, "CQ POTA W2XYZ FN32")
         self.rx(101, "CQ W1AW FN31")
         self.auto.prepare()
-        self.assertEqual(self.seq.partner, "W1AW")
-        self.assertEqual(self.seq.stage, "grid")
+        self.assertEqual(self.seq.partner, "")
+        self.assertEqual(self.seq.stage, "monitor")
+        self.assertIsNone(self.auto.next())
 
     def test_activation_starts_direct_rreport_at_opposite_period(self):
         for tag in ("POTA", "SOTA"):

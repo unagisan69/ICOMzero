@@ -345,7 +345,8 @@ class UserInterface(unittest.TestCase):
         key(45)
         key(45)
         key(45)
-        key(28)  # Tab -> Call CQ (after both Auto CQ modes and Bands).
+        key(45)
+        key(28)  # Tab -> Call CQ (after Auto CQ, POTA Hunt, Auto CQ POTA and Bands).
         key(1)
         read, write = os.pipe()
         try:
