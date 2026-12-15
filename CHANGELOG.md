@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.28.0 — 2026-12-15
 
 - Scale desktop navigation and table rows using font metrics. Wait for radio logout and playback cleanup before reporting the receive-only audio test result.
 - Build native desktop Debian packages for AMD64 (Intel/AMD) and ARM64, including the uConsole, with architecture-specific FT8/FT4 helpers and release assets. Validate ELF architecture and derive native library version dependencies. Reject mismatched installer architectures and retain the separate ARM64 Cardputer package. Desktop playback supports PipeWire-Pulse or PulseAudio.

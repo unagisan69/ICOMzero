@@ -52,7 +52,7 @@ Download the matching desktop package and `SHA256SUMS` from [GitHub Releases](ht
 Run these commands in the download directory, replacing the example version with the one you downloaded.
 
 ```sh
-version=0.27.2
+version=0.28.0
 package="icomzero-desktop_${version}-1_$(dpkg --print-architecture).deb"
 awk -v file="$package" '$2 == file || $2 == "*" file' SHA256SUMS | sha256sum --check - &&
     sudo apt install "./$package"
@@ -75,7 +75,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.27.2-1_arm64.deb
+sudo apt install ./icomzero_0.28.0-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)
