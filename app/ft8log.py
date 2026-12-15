@@ -3,6 +3,7 @@
 from pathlib import Path
 from contextlib import contextmanager
 import hashlib
+import csv
 import json
 import os
 import queue
@@ -93,7 +94,7 @@ def request(url, data, form=False):
                 "application/x-www-form-urlencoded" if form else "application/json"
             ),
             "Accept": "application/json",
-            "User-Agent": "ICOMzero/0.23.4",
+            "User-Agent": "ICOMzero/0.23.7",
         },
     )
     with urllib.request.urlopen(req, timeout=10) as response:
@@ -182,6 +183,17 @@ class Logbook:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS deliveries (id TEXT, service TEXT, state TEXT, error TEXT, PRIMARY KEY(id,service))"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS log_numbers (qso_id TEXT PRIMARY KEY, number INTEGER UNIQUE NOT NULL)"
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO log_numbers SELECT id, rowid FROM qsos ORDER BY rowid"
+            )
+            db.execute(
+                """CREATE TRIGGER IF NOT EXISTS number_new_qso AFTER INSERT ON qsos
+                BEGIN INSERT OR IGNORE INTO log_numbers(qso_id,number)
+                VALUES(NEW.id, (SELECT coalesce(max(number),0)+1 FROM log_numbers)); END"""
+            )
         os.chmod(self.path, 0o600)
         from ft8history import WorkedHistory
 
@@ -262,12 +274,89 @@ class Logbook:
         with self.db() as db:
             count = db.execute("SELECT count(*) FROM qsos " + where, args).fetchone()[0]
             rows = db.execute(
-                "SELECT payload FROM qsos "
+                "SELECT payload,number FROM qsos JOIN log_numbers ON qso_id=qsos.id "
                 + where
                 + " ORDER BY json_extract(payload,'$.start') DESC,id DESC LIMIT ? OFFSET ?",
                 args + (max(1, min(100, int(limit))), max(0, int(offset))),
             ).fetchall()
-        return [json.loads(row[0]) for row in rows], count
+        return [{**json.loads(row[0]), "number": row[1]} for row in rows], count
+
+    def export(self, path=None, format="adif"):
+        """Export a consistent full-log snapshot; never include provider credentials."""
+        if format not in ("adif", "csv"):
+            raise ValueError("Choose ADIF or CSV")
+        if path is None:
+            root = directory() / "exports"
+            root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            suffix = ".adi" if format == "adif" else ".csv"
+            path = root / (
+                "ICOMzero-"
+                + time.strftime("%Y%m%d-%H%M%S", time.gmtime())
+                + "-"
+                + os.urandom(3).hex()
+                + suffix
+            )
+        path = Path(path)
+        with self.db() as db:
+            rows = db.execute(
+                "SELECT number,payload,adif FROM qsos JOIN log_numbers ON qso_id=qsos.id ORDER BY number"
+            ).fetchall()
+        temp = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w", encoding="utf-8", newline="", dir=path.parent, delete=False
+            ) as stream:
+                temp = stream.name
+                if format == "adif":
+                    stream.write(
+                        "ICOMzero log export\n<ADIF_VER:5>3.1.4<PROGRAMID:8>ICOMzero<EOH>\n"
+                    )
+                    for number, _, record in rows:
+                        value = str(number)
+                        stream.write(
+                            f"<APP_ICOMZERO_NUMBER:{len(value)}>{value}" + record + "\n"
+                        )
+                else:
+                    from datetime import datetime, timezone
+
+                    fields = (
+                        "number",
+                        "utc_start",
+                        "utc_end",
+                        "call",
+                        "own_call",
+                        "grid",
+                        "own_grid",
+                        "band",
+                        "mode",
+                        "frequency_hz",
+                        "sent",
+                        "received",
+                        "comment",
+                    )
+                    writer = csv.DictWriter(stream, fieldnames=fields)
+                    writer.writeheader()
+                    for number, payload, _ in rows:
+                        q = json.loads(payload)
+                        row = {k: q.get(k, "") for k in fields}
+                        row.update(
+                            number=number,
+                            frequency_hz=q.get("dial") or "",
+                            mode=q.get("mode", "FT8"),
+                        )
+                        for key, field in (("utc_start", "start"), ("utc_end", "end")):
+                            row[key] = datetime.fromtimestamp(
+                                q[field], timezone.utc
+                            ).isoformat()
+                        writer.writerow(row)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp, path)
+            temp = None
+        finally:
+            if temp:
+                os.unlink(temp)
+        return path, len(rows)
 
     def delivery_states(self, qso_id):
         with self.db() as db:

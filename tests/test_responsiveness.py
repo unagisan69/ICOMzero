@@ -434,3 +434,61 @@ class AddressChangeRecovery(unittest.TestCase):
         self.assertIn(('force_rx',None),recovery)
         self.assertIn(('tx_fault','SWR too high'),recovery)
         self.assertEqual(receiver.radio_state['tx_fault'],'SWR too high')
+
+
+class DisconnectRelease(unittest.TestCase):
+    def test_release_repeats_identical_transaction_until_control_closes(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from radio import linger_disconnect
+
+        now = [0.0]
+        control = SimpleNamespace(closed=False, sock=Mock(), send=Mock())
+        audio = SimpleNamespace(closed=False, send=Mock())
+
+        def select(delay):
+            now[0] += delay
+            if now[0] >= 0.51:
+                control.closed = True
+            return []
+
+        selector = SimpleNamespace(select=select)
+        with patch("radio.time.monotonic", side_effect=lambda: now[0]):
+            linger_disconnect(
+                selector, [audio, control], control, b"same-token-removal"
+            )
+        self.assertGreaterEqual(control.sock.send.call_count, 3)
+        self.assertTrue(
+            all(
+                c.args == (b"same-token-removal",)
+                for c in control.sock.send.call_args_list
+            )
+        )
+        self.assertLess(now[0], 1)
+
+    def test_reconnection_waits_through_more_than_three_failed_attempts(self):
+        import tempfile
+
+        module = runpy.run_path(
+            str(Path(__file__).resolve().parents[1] / "app/icomzero")
+        )
+        attempts = []
+
+        def recovering(*args, **kwargs):
+            attempts.append(1)
+            if len(attempts) == 1:
+                args[7](7074000)
+                args[11]("mode", 1)
+                args[6](bytes(960))
+            if len(attempts) < 6:
+                raise module["ConnectionLost"]("temporary network interruption")
+
+        with tempfile.TemporaryDirectory() as root, patch.dict(
+            os.environ, {"XDG_CONFIG_HOME": root}
+        ), patch.dict(module["Receiver"].run.__globals__, {"listen": recovering}):
+            rx = module["Receiver"]()
+            rx.play_audio = False
+            rx.stop.wait = lambda _: False
+            rx.run(("192.0.2.1", 50001, "user", "secret"))
+        self.assertEqual(len(attempts), 6)
+        self.assertEqual(rx.status, "Disconnected")

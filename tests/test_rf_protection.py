@@ -264,6 +264,8 @@ class AutomaticTunerController(unittest.TestCase):
                     tuner=1,
                     tuner_at=time.monotonic() + 0.01,
                     tune_started=time.monotonic(),
+                    ptt_readback_at=time.monotonic() + 0.01,
+                    tune_completed_at=time.monotonic() + 0.01,
                 )
                 wait(lambda: not station.tuning)
                 self.assertEqual(station.status, "Antenna tuner ready")
@@ -361,3 +363,56 @@ class Ft8ScopeTraffic(unittest.TestCase):
         self.assertNotIn(bytes.fromhex("271000"), civ.pending)
         civ.close()
         self.assertIn(bytes.fromhex("271101"), ch.sent)
+
+
+class TunerCompletionReadback(unittest.TestCase):
+    def state(self, **values):
+        return dict(
+            dict(
+                profile=DEFAULT_PROFILE,
+                tune_started=10,
+                tuner_at=11,
+                ptt_readback_at=11,
+                tune_completed_at=11,
+                tuner=1,
+                ptt=False,
+                ptt_pending=False,
+                tune_seen_active=True,
+            ),
+            **values
+        )
+
+    def test_success_and_real_failure_require_same_cycle_rx(self):
+        from ft8station import tuner_result
+
+        self.assertEqual(tuner_result(self.state(), 9, 12), "ready")
+        self.assertEqual(tuner_result(self.state(tuner=0), 9, 12), "failed")
+        for changes in (
+            dict(ptt_pending=True),
+            dict(ptt=True),
+            dict(ptt_readback_at=9),
+            dict(tune_completed_at=None),
+            dict(tune_completed_at=9),
+            dict(tuner_at=9),
+            dict(tune_started=8),
+        ):
+            self.assertIsNone(tuner_result(self.state(tuner=0, **changes), 9, 12))
+
+    def test_idle_bypass_is_not_failure_without_observed_activity(self):
+        from ft8station import tuner_result
+
+        self.assertIsNone(
+            tuner_result(self.state(tuner=0, tune_seen_active=False), 9, 12)
+        )
+
+
+class StableReceivePolling(unittest.TestCase):
+    def test_routine_setup_polling_slows_without_slowing_preparation(self):
+        for preparing, prepared, interval in ((False, False, 2.0), (True, False, 0.15)):
+            civ, _, _, _ = TransportSafety().make()
+            civ.mode, civ.frequency = 1, 7074000
+            civ.preparing, civ.prepared = preparing, prepared
+            civ.tx_poll = 0
+            with patch("civ.time.monotonic", return_value=10):
+                civ.tick(10)
+            self.assertAlmostEqual(civ.tx_poll, 10 + interval)

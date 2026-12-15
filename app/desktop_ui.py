@@ -915,6 +915,11 @@ class DesktopApp:
             self.radio_panes.sashpos(0, max(150, self.radio_panes.winfo_height() // 2))
 
     def cw_changed(self):
+        rx = self.sessions.rx
+        if self.cw_on.get() and self.sessions.mode == "radio" and rx:
+            rx.play_audio = True
+            rx.muted = False
+            self.muted.set(False)
         panes = self.radio_panes.panes()
         if self.cw_on.get() and str(self.cw_frame) not in panes:
             self.radio_panes.add(self.cw_frame, weight=2)
@@ -1111,6 +1116,7 @@ class DesktopApp:
         self.button(
             bar, "+ New entry", self.manual_dialog, style="Accent.TButton"
         ).pack(side="left")
+        self.button(bar, "Export…", self.export_log).pack(side="left", padx=8)
         self.search = tk.StringVar()
         search = ttk.Entry(bar, textvariable=self.search, width=24)
         search.pack(side="left", padx=(16, 5))
@@ -1127,9 +1133,18 @@ class DesktopApp:
         self.button(bar, "Sync log", self.sync_log).pack(side="right", padx=8)
         self.log_tree = self.table(
             frame,
-            ("date", "call", "band", "mode", "freq", "sent", "received"),
-            ("UTC date / time", "Callsign", "Band", "Mode", "MHz", "Sent", "Received"),
-            (195, 190, 80, 90, 110, 80, 90),
+            ("number", "date", "call", "band", "mode", "freq", "sent", "received"),
+            (
+                "#",
+                "UTC date / time",
+                "Callsign",
+                "Band",
+                "Mode",
+                "MHz",
+                "Sent",
+                "Received",
+            ),
+            (65, 195, 160, 70, 70, 95, 65, 75),
         )
         self.log_tree.bind("<Return>", lambda _: self.show_contact())
         self.log_tree.bind("<Double-1>", lambda _: self.show_contact())
@@ -1180,6 +1195,7 @@ class DesktopApp:
                 "end",
                 iid=iid,
                 values=(
+                    q["number"],
                     datetime.fromtimestamp(q["start"], timezone.utc).strftime(
                         "%Y-%m-%d %H:%M:%S"
                     ),
@@ -1196,6 +1212,34 @@ class DesktopApp:
         self.log_count.configure(
             text=f"{total:,} contacts  ·  {self.log_offset+1 if total else 0}–{min(total,self.log_offset+100)}"
         )
+
+    def export_log(self):
+        from tkinter import filedialog
+
+        filename = filedialog.asksaveasfilename(
+            parent=self.root,
+            title="Export complete onboard log",
+            initialfile="ICOMzero-log.adi",
+            defaultextension=".adi",
+            filetypes=(("ADIF log", "*.adi"), ("CSV spreadsheet", "*.csv")),
+        )
+        if not filename:
+            return
+
+        def work():
+            try:
+                path, count = self.book.export(
+                    filename, "csv" if filename.lower().endswith(".csv") else "adif"
+                )
+                self.root.after(
+                    0,
+                    lambda: self.notify(f"Exported {count:,} contacts to {path.name}"),
+                )
+            except Exception as error:
+                message = "Log export failed: " + str(error)
+                self.root.after(0, lambda: self.notify(message))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def sync_log(self):
         service = self.log_service.get().lower()
@@ -1698,7 +1742,9 @@ class DesktopApp:
         if not (16 <= event.x < 16 + width and 8 <= event.y <= 100 + height):
             return
         start, end = self.spectrum.edges
-        hz = round(start + (event.x - 16) * (end - start) / (width - 1))
+        step = rx.step
+        target = start + (event.x - 16) * (end - start) / (width - 1)
+        hz = int((target + step / 2) // step) * step
         self.safe(lambda: rx.tune(hz))
         self.radio_canvas.focus_set()
 

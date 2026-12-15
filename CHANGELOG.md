@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.23.7 — 2026-12-12
+
+- Number onboard log entries persistently, including imported contacts, and add complete-log ADIF/CSV exports on both platforms. Desktop offers a save dialog; Cardputer saves private files under the app config exports directory. Export uses a consistent snapshot and atomic writes.
+- Retry lost session-token removal during a two-second disconnect linger and continue receive-only reconnection for a bounded 90-second recovery window instead of stopping after three attempts. Show actual stream-refusal codes rather than labeling every refusal as radio busy. Reduce stable FT8 receive setup polling from 500 ms to two seconds; keep fast preparation and RF telemetry polling/protection unchanged.
+
+## 0.23.6 — 2026-12-12
+
+- Require confirmed completion and fresh RX/PTT readback from the same Icom tuner cycle before reporting success or failure. Clear prior-cycle activity/completion markers when starting a tuner cycle. Keep receive-only band changes available with latched RF warnings, skipping automatic tuning until the warning is cleared.
+
+## 0.23.5 — 2026-12-12
+
+- Snap spectrum/waterfall click tuning to the selected 100/500/1000 Hz step on uConsole. Activating CW decoding enables receive audio and clears mute on both platforms while preserving the selected volume.
+
 ## 0.23.4 — 2026-12-12
 
 - Retain timed-out exchanges with successfully transmitted R-reports/RRR for a bounded two-minute late-acknowledgment window. An addressed late RRR/RR73 can receive 73 and complete the old QSO while preserving and resuming the current peer. Log only after successful 73, never duplicate an existing QSO, and reject expired, other-band or unrelated acknowledgments. Operator/RF stops still stop all automatic TX.

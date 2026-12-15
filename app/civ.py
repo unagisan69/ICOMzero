@@ -186,6 +186,8 @@ class Civ:
             self.channel.history.pop((self.channel.seq - 1) & 0xFFFF, None)
             self.tune_started = time.monotonic()
             self.tune_seen_active = False
+            self.on_state("tune_seen_active", False)
+            self.on_state("tune_completed_at", None)
             self.protection.begin(tuning=True)
             self.on_state("tune_started", self.tune_started)
         self.seq = (self.seq + 1) & 0xFFFF
@@ -460,7 +462,7 @@ class Civ:
                             else (
                                 0.75
                                 if self.voice_enabled and not self.preparing
-                                else 0.5
+                                else 2.0
                             )
                         )
                     )

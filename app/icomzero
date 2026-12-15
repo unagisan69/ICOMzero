@@ -169,6 +169,7 @@ class Receiver:
         startup_deadline = None
         failures = 0
         ever_ready = False
+        recovery_deadline = None
         setup_deadline = time.monotonic() + SETUP_RECOVERY_SECONDS
         last_setup_error = None
 
@@ -187,10 +188,11 @@ class Receiver:
 
         try:
             def play(pcm):
-                nonlocal player, last_start, startup_deadline, failures, ever_ready
+                nonlocal player, last_start, startup_deadline, failures, ever_ready, recovery_deadline
                 if self.frequency is not None and "mode" in self.radio_state:
                     failures = 0
                     ever_ready = True
+                    recovery_deadline = None
                 if self.audio_observer is not None:
                     self.audio_observer(pcm)
                 if not self.play_audio or (self.voice_enabled and (self.voice.wanted or self.voice.state != "idle")):
@@ -255,7 +257,9 @@ class Receiver:
                     self.stop_tx()
                     failures += 1
                     last_setup_error = str(error)
-                    if ((ever_ready and failures > 3) or
+                    if ever_ready and recovery_deadline is None:
+                        recovery_deadline = time.monotonic() + SETUP_RECOVERY_SECONDS
+                    if ((ever_ready and time.monotonic() >= recovery_deadline) or
                             (not ever_ready and (time.monotonic() >= setup_deadline
                              or failures >= SETUP_MAX_FAILURES))):
                         raise RadioError("Connection failed: " + str(error))
@@ -270,7 +274,7 @@ class Receiver:
                             if fault:
                                 self.commands.append(("tx_fault", fault))
                     if ever_ready:
-                        self.update(f"Reconnecting ({failures}/3)")
+                        self.update(f"Reconnecting · attempt {failures}")
                         delay = min(2.0, .5 * failures)
                     else:
                         self.update(f"Retrying radio setup ({failures})")
@@ -717,6 +721,7 @@ def ui(lcd, keyboard):
             if mode != last_mode:
                 if mode in (3, 7):
                     cw_enabled = True
+                    rx.play_audio, rx.muted = True, False
                 last_mode = mode
             cw_active = rx.busy() and cw_enabled and not rx.radio_state.get("ptt") and rx.radio_state.get("tuner") != 2
             cw_decoder.configure(cw_active, (rx.session_revision, rx.frequency, mode), tone=cw_tone)
@@ -802,6 +807,8 @@ def ui(lcd, keyboard):
                             rx.command("mode", wanted)
                         elif radio_menu == 3:
                             cw_enabled = not cw_enabled
+                            if cw_enabled:
+                                rx.play_audio, rx.muted = True, False
                         elif radio_menu == 4:
                             tones = [None] + list(range(200, 2801, 100))
                             picker = SettingsScreens(display, keyboard, keys_ready, text_character, ProfileStore(CONFIG))
@@ -854,6 +861,8 @@ def ui(lcd, keyboard):
                     next_repeat = time.monotonic() + 0.35
                 elif key == 17:
                     cw_enabled = not cw_enabled
+                    if cw_enabled:
+                        rx.play_audio, rx.muted = True, False
                 elif key == 50:
                     rx.command("mode", 1 if rx.radio_state.get("mode") == 0 else 0)
                 elif key == 49:
@@ -1396,7 +1405,8 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                 and not rx.radio_state.get("ptt")
                 and not rx.radio_state.get("ptt_pending")
             ):
-                station.action("tune", dial=dial)
+                if not rx.radio_state.get("tx_fault"):
+                    station.action("tune", dial=dial)
                 pending_autotune = False
             receiving = (
                 configured

@@ -18,6 +18,31 @@ from ft8auto import AutoCQ, SessionLog
 from notifications import Sounds
 
 
+def tuner_result(state, issued, now):
+    """Use one confirmed cycle, never cached RX from an earlier transmission."""
+    started = state.get("tune_started")
+    if (
+        started is None
+        or started < issued
+        or now - started <= 0.8
+        or state.get("tuner_at", 0) <= started
+        or state.get("ptt")
+        or state.get("ptt_pending")
+    ):
+        return None
+    if state.get("profile", {}).get("manufacturer", 0) == 0:
+        if (
+            state.get("ptt_readback_at", 0) <= started
+            or (state.get("tune_completed_at") or 0) < started
+        ):
+            return None
+    if state.get("tuner") == 1:
+        return "ready"
+    if state.get("tuner") == 0 and state.get("tune_seen_active"):
+        return "failed"
+    return None
+
+
 def chrony_health(report, now=None):
     """Check current remaining correction, not a historical NTP sample."""
     fields = next(csv.reader([report.strip()]))
@@ -509,27 +534,14 @@ class Station:
                     self.tune_phase = "running"
                     self.sequence.status = "Auto-tuning antenna"
                 elif self.tune_phase == "running":
-                    tuner = self.receiver.radio_state.get("tuner")
                     started = self.receiver.radio_state.get("tune_started", 0)
-                    fresh = (
-                        started is not None
-                        and started >= self.tune_issued
-                        and now - started > 0.8
-                        and self.receiver.radio_state.get("tuner_at", 0) > started
+                    result = tuner_result(
+                        self.receiver.radio_state, self.tune_issued, now
                     )
-                    if (
-                        fresh
-                        and tuner == 1
-                        and not self.receiver.radio_state.get("ptt")
-                    ):
+                    if result == "ready":
                         self.tuning = False
                         self.sequence.status = "Antenna tuner ready"
-                    elif (
-                        fresh
-                        and tuner == 0
-                        and self.receiver.radio_state.get("tune_seen_active")
-                        and not self.receiver.radio_state.get("ptt")
-                    ):
+                    elif result == "failed":
                         self.receiver.command("tx_fault", "Automatic tuner failed")
                         self.tuning = False
                         self.sequence.status = "Automatic tuner failed"
