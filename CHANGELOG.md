@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — macOS icon preparation
+
+- Add a layered receiver icon source with an automatic tinted appearance and an Xcode asset-compiler build step. Package Assets.car and its icon metadata when compiled. Compilation and OS appearance validation are pending Xcode installation; the installed preview retains its static icon.
+
 ## 0.29.1 — macOS preview (unreleased)
 
 - Keep a recent verified Mac clock sample through transient SNTP failures for up to two minutes, with a conservative drift allowance inside the 250 ms timing budget. Invalidate holdover after a clock jump, invalid/unsafe measurement or expiry. Prevent a single missing time-server reply from interrupting the final 73 before contact logging.

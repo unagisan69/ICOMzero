@@ -99,3 +99,26 @@ drops and clean logout. No RF transmission or automatic tuner was initiated.
 Still to validate: real microphone capture/permission interaction, live voice
 and digital TX, sleep/lid-close behavior during sessions, long-running stability,
 manual DMG upgrade, and distribution on another Mac without build tools.
+
+## Liquid Glass app icon
+
+`packaging/macos/AppIcon.icon` separates the receiver glyph from the background;
+the system supplies enclosure, glass lighting and tint treatment. The tinted
+appearance uses automatic color rather than baking the green brand color into
+that rendition. The SVG source has no baked shadows, enclosure or text.
+
+The standard Mac build requires **Xcode 26+**, and compiles this source with
+Apple's `actool` into `Assets.car`. It also merges the compiler's icon metadata
+into Info.plist, including `CFBundleIconName=AppIcon`. The old ICNS remains only
+as a fallback. Set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`
+if command-line tools are selected globally; changing the global selection
+is unnecessary. `MACOS_LEGACY_ICON=1` permits the earlier static development
+build, and explicitly does not establish Liquid Glass/tint compatibility.
+
+**Pending on the test Mac:** Xcode/actool is absent, and the Homebrew standalone
+Icon Composer download from Apple returned HTTP 403. The layered source and
+compiler integration are prepared but not yet compiled or visually validated.
+The installed 0.29.1 preview still uses the static icon. After installing Xcode,
+compile/build and inspect the icon in Default, Dark, Clear and Tinted appearances
+in Finder/Dock before claiming compatibility. Do not substitute exported PNGs
+for the runtime asset catalog.

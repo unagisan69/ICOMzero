@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- A crisp vector version of ICOMzero's receiver frame and signal bars.
+       No baked enclosure, lighting or shadow: the system supplies the glass. -->
+  <path fill="#fff" fill-rule="evenodd" d="M242 242H782V782H242ZM290 290V734H734V290Z"/>
+  <path fill="#fff" d="M346 574H402V666H346ZM438 478H494V666H438ZM530 526H586V666H530ZM622 414H678V666H622Z"/>
+</svg>
