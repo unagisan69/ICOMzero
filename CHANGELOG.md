@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased — macOS icon preparation
+## 0.29.2 — macOS preview (unreleased)
 
-- Add a layered receiver icon source with an automatic tinted appearance and an Xcode asset-compiler build step. Package Assets.car and its icon metadata when compiled. Compilation and OS appearance validation are pending Xcode installation; the installed preview retains its static icon.
+- Add a layered receiver icon source with an automatic tinted appearance and an Xcode asset-compiler build step. Package Assets.car and its icon metadata when compiled. Compile and render the icon with Apple’s tools in default, dark, clear and tinted variants, with a matching generated ICNS fallback. Verify the installed app adopts the Mac’s current blue tint in Finder.
 
 ## 0.29.1 — macOS preview (unreleased)
 

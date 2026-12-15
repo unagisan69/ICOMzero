@@ -17,6 +17,7 @@ data=[(str(root/'app/radios.json'),'.'),
 data.extend([(str(root/'vendor/ft8_lib/fft/COPYING'),'licenses/kissfft'),(str(root/'vendor/ft8_lib/fft/LICENSES/BSD-3-Clause'),'licenses/kissfft')])
 data+=collect_data_files('certifi')
 icon_info={}
+icon_file=root/"docs/images/icon.png"
 icon_resources=os.environ.get('MACOS_ICON_RESOURCES')
 if icon_resources:
     resource_path=Path(icon_resources)
@@ -25,6 +26,10 @@ if icon_resources:
     with (resource_path/'icon-info.plist').open('rb') as stream:
         icon_info=plistlib.load(stream)
     assert icon_info.get('CFBundleIconName')=='AppIcon'
+    if (resource_path/'AppIcon.icns').is_file():
+        icon_file=resource_path/'AppIcon.icns'
+    else:
+        icon_info.pop('CFBundleIconFile',None)
 
 a=Analysis([str(root/'app/icomzero')],pathex=[str(root/'app')],
   binaries=[(str(root/'build/icomzero-ft8-decode'),'.'),(str(root/'build/icomzero-ft8-encode'),'.')],
@@ -36,7 +41,7 @@ exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name='ICOMzero',debug=False,
   codesign_identity=os.environ.get('MACOS_CODESIGN_IDENTITY'),
   entitlements_file=str(root/'packaging/macos/entitlements.plist'))
 coll=COLLECT(exe,a.binaries,a.datas,strip=False,upx=False,name='ICOMzero')
-app=BUNDLE(coll,name='ICOMzero.app',icon=str(root/'docs/images/icon.png'),
+app=BUNDLE(coll,name='ICOMzero.app',icon=str(icon_file),
  bundle_identifier='net.c0r.icomzero',version=version['VERSION'],info_plist={
  'CFBundleDisplayName':'ICOMzero','CFBundleShortVersionString':version['VERSION'],
  'NSHighResolutionCapable':True,'LSMinimumSystemVersion':'26.0',

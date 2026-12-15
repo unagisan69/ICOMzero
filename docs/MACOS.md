@@ -109,16 +109,18 @@ that rendition. The SVG source has no baked shadows, enclosure or text.
 
 The standard Mac build requires **Xcode 26+**, and compiles this source with
 Apple's `actool` into `Assets.car`. It also merges the compiler's icon metadata
-into Info.plist, including `CFBundleIconName=AppIcon`. The old ICNS remains only
-as a fallback. Set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`
+into Info.plist, including `CFBundleIconName=AppIcon`. The matching Apple-generated ICNS is packaged as a fallback when available;
+otherwise the earlier static ICNS remains as a fallback. Set `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`
 if command-line tools are selected globally; changing the global selection
 is unnecessary. `MACOS_LEGACY_ICON=1` permits the earlier static development
 build, and explicitly does not establish Liquid Glass/tint compatibility.
 
-**Pending on the test Mac:** Xcode/actool is absent, and the Homebrew standalone
-Icon Composer download from Apple returned HTTP 403. The layered source and
-compiler integration are prepared but not yet compiled or visually validated.
-The installed 0.29.1 preview still uses the static icon. After installing Xcode,
-compile/build and inspect the icon in Default, Dark, Clear and Tinted appearances
-in Finder/Dock before claiming compatibility. Do not substitute exported PNGs
-for the runtime asset catalog.
+Validated on the test Mac with Xcode 27.3: Apple `actool` compiled the source
+into `Assets.car` plus a matching ICNS, and `ictool` rendered all six macOS 26
+variants (Default, Dark, ClearLight, ClearDark, TintedLight, TintedDark). The blue
+tint supplied to the renderer replaces the green brand color in tinted modes.
+The build checks the final bundle's catalog and `CFBundleIconName` before signing.
+The installed 0.29.2 app was also inspected in Finder: its icon adopts the
+Mac’s existing blue tint, and Get Info reports the correct Apple Silicon build
+and version. Global OS icon/color preferences were not changed. Preview PNGs
+are review artifacts, not a substitute for the runtime catalog.
