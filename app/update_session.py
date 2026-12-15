@@ -9,6 +9,7 @@ import threading
 
 from updater import Updater
 from profiles import config_path
+from runtime import is_macos
 
 
 class UpdateSession:
@@ -53,6 +54,16 @@ class UpdateSession:
 
     def check(self, startup=False):
         def check():
+            if is_macos():
+                try:
+                    self.updater.check(timeout=5)
+                    self.state = "available" if self.updater.release else "current"
+                except Exception:
+                    if startup:
+                        self.state = "offline"
+                        return
+                    raise ValueError("Update check unavailable; retry later")
+                return
             try:
                 process = subprocess.run(
                     [

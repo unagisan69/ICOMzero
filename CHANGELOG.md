@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.0 — macOS preview (unreleased)
+
+- Begin an Apple Silicon macOS port on the shared desktop codebase: native fonts/Command shortcuts, Core Audio receive output and bounded microphone streams, hardware input selection, local notifications, private Application Support paths, and read-only SNTP timing verification with the existing 250 ms bound. Keep Linux/Cardputer adapters intact.
+- Bundle Python/Tk, TLS roots, radio catalog, offline maps/countries and native FT8/FT4 helpers in an ad-hoc-signed local .app/DMG. Check Mac updates without recursively launching the frozen app; verified DMGs open for manual replacement. Initial builds target macOS 26+. Live RF, sleep behavior and public signing/notarization remain unvalidated.
+
 ## 0.28.2 — 2026-12-15
 
 - Follow up on [@askachao2026’s IC-705 report](https://github.com/CardputerZero/cardputerzero.github.io/discussions/51#discussioncomment-20413592). Pause Cardputer playback before opening the ES8389 input through PipeWire, then resume reception after voice. Pace Icom voice in 20 ms frames with bounded buffering and tail drain. Expand the Chinese remote-access guide.

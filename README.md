@@ -14,7 +14,7 @@ Direct network listening · Live waterfall · CW receive & text keyer · FT8 / F
 [![Share code ICMZ](https://img.shields.io/badge/share_code-ICMZ-173c49?style=flat-square)](#install)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
-[Linux desktop & uConsole guide](docs/UCONSOLE.md) · [简体中文设置教程](docs/SETUP.zh-CN.md) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Supported radios](#supported-radios) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md) · [Donate](#support-icomzero)
+[macOS preview](docs/MACOS.md) · [Linux desktop & uConsole guide](docs/UCONSOLE.md) · [简体中文设置教程](docs/SETUP.zh-CN.md) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Supported radios](#supported-radios) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md) · [Donate](#support-icomzero)
 
 </div>
 

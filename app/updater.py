@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.request import Request, urlopen
-from runtime import release_asset
+from runtime import release_asset, cache_directory
 from version import VERSION as __version__
 from update_log import TimingLog
 
@@ -65,12 +65,7 @@ def fetch(url, limit, timeout=20):
 class Updater:
     def __init__(self, current=__version__, log_path=None, cache_dir=None):
         self.timings = TimingLog(log_path)
-        self.cache_dir = (
-            Path(cache_dir)
-            if cache_dir
-            else Path(os.getenv("XDG_CACHE_HOME", str(Path.home() / ".cache")))
-            / "icomzero-updates"
-        )
+        self.cache_dir = Path(cache_dir) if cache_dir else cache_directory()
         self.current = current
         self.release = None
         self.directory = None
@@ -177,6 +172,10 @@ class Updater:
                     progress("download", received, total)
 
     async def install(self, password="", progress=None):
+        from runtime import is_macos
+
+        if is_macos():
+            raise ValueError("Open the verified macOS DMG to replace the app")
         if not self.path:
             raise ValueError("Download an update first")
         helper = Path(__file__).with_name("update_install.py")

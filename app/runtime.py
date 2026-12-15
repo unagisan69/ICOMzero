@@ -1,9 +1,30 @@
 """Small platform boundary shared by playback and release installation."""
 
 import os
+import sys
 from pathlib import Path
 import platform as host_platform
 import struct
+
+
+def is_macos():
+    return sys.platform == "darwin"
+
+
+def config_directory():
+    if os.environ.get("XDG_CONFIG_HOME"):
+        return Path(os.environ["XDG_CONFIG_HOME"]) / "icomzero"
+    return Path.home() / (
+        "Library/Application Support/ICOMzero" if is_macos() else ".config/icomzero"
+    )
+
+
+def cache_directory():
+    if os.environ.get("XDG_CACHE_HOME"):
+        return Path(os.environ["XDG_CACHE_HOME"]) / "icomzero-updates"
+    return Path.home() / (
+        "Library/Caches/ICOMzero" if is_macos() else ".cache/icomzero-updates"
+    )
 
 
 def target():
@@ -11,7 +32,8 @@ def target():
     return (
         "desktop"
         if (
-            Path(__file__).with_name("desktop-platform").exists()
+            is_macos()
+            or Path(__file__).with_name("desktop-platform").exists()
             or os.environ.get("ICOMZERO_PLATFORM") == "desktop"
         )
         else "cardputer"
@@ -47,6 +69,10 @@ def package_architecture(platform=None):
 
 def release_asset(version, platform=None):
     platform = platform or target()
+    if is_macos() and platform == "desktop":
+        if host_platform.machine().lower() not in ("arm64", "aarch64"):
+            raise ValueError("This macOS preview supports Apple Silicon")
+        return f"ICOMzero_{version}_macos_arm64.dmg"
     prefix = "icomzero-desktop" if platform == "desktop" else "icomzero"
     return f"{prefix}_{version}-1_{package_architecture(platform)}.deb"
 

@@ -7,7 +7,7 @@ import queue
 import subprocess
 import threading
 import time
-from runtime import audio_device, playback_env
+from runtime import audio_device, playback_env, is_macos
 
 from ft8log import load_settings
 
@@ -60,6 +60,11 @@ class Sounds:
             if self.closed.is_set() or not self.rx_ready():
                 continue
             try:
+                if is_macos():
+                    from macos_audio import play_tone
+
+                    play_tone(tone(kind))
+                    continue
                 subprocess.run(
                     [
                         "aplay",

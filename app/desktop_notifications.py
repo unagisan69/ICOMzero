@@ -4,6 +4,7 @@ import queue
 import subprocess
 import threading
 import time
+from runtime import is_macos
 
 
 class DesktopAlerts:
@@ -38,6 +39,20 @@ class DesktopAlerts:
             except queue.Empty:
                 continue
             try:
+                if is_macos():
+                    subprocess.run(
+                        [
+                            "/usr/bin/osascript",
+                            "-e",
+                            "on run argv\n display notification (item 2 of argv) with title (item 1 of argv)\nend run",
+                            title,
+                            message,
+                        ],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3,
+                    )
+                    continue
                 subprocess.run(
                     [
                         "notify-send",

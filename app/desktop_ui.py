@@ -1,6 +1,7 @@
 """Native desktop widgets and independent, persistent application tabs."""
 
 from digital import protocol
+from runtime import is_macos
 from telemetry_recovery import telemetry_fault
 
 from datetime import datetime, timezone
@@ -151,14 +152,21 @@ class DesktopApp:
         self.tk, self.ttk, self.messagebox, self.ImageTk = tk, ttk, messagebox, ImageTk
         self.app = app
         self.root = tk.Tk(className="ICOMzero")
-        self.root.title("ICOMzero · " + app["VERSION"])
+        self.root.title(
+            "ICOMzero · " + app["VERSION"] + (" · macOS Preview" if is_macos() else "")
+        )
+        if is_macos():
+            self.root.createcommand("tk::mac::Quit", self.close)
         self.root.geometry(
             f"{min(1240,self.root.winfo_screenwidth()-40)}x{min(680,self.root.winfo_screenheight()-50)}"
         )
         # XWayland can report 96 DPI even when KDE scales fonts via Xft.
         # Size the fixed canvas artwork and window from actual text metrics.
         line_height = self.root.tk.call(
-            "font", "metrics", ("DejaVu Sans", 10), "-linespace"
+            "font",
+            "metrics",
+            (("Helvetica Neue" if is_macos() else "DejaVu Sans"), 10),
+            "-linespace",
         )
         self.nav_scale = max(1.0, line_height / 20)
         self.root.minsize(
@@ -210,7 +218,7 @@ class DesktopApp:
             arrowcolor=TEXT,
             bordercolor=CARD,
             insertcolor=TEXT,
-            font=("DejaVu Sans", 11),
+            font=(("Helvetica Neue" if is_macos() else "DejaVu Sans"), 11),
         )
         self.style.map(
             "TSpinbox",
@@ -218,7 +226,10 @@ class DesktopApp:
             foreground=[("readonly", TEXT)],
         )
         self.style.configure(
-            ".", font=("DejaVu Sans", 11), background=BG, foreground=TEXT
+            ".",
+            font=(("Helvetica Neue" if is_macos() else "DejaVu Sans"), 11),
+            background=BG,
+            foreground=TEXT,
         )
         self.style.configure("TFrame", background=BG)
         self.style.configure("Card.TFrame", background=PANEL)
@@ -255,7 +266,9 @@ class DesktopApp:
         )
         self.style.configure("TNotebook", background=BG, borderwidth=0)
         self.style.configure(
-            "TNotebook.Tab", padding=(22, 10), font=("DejaVu Sans", 11)
+            "TNotebook.Tab",
+            padding=(22, 10),
+            font=(("Helvetica Neue" if is_macos() else "DejaVu Sans"), 11),
         )
         self.style.map(
             "TNotebook.Tab",
@@ -268,7 +281,7 @@ class DesktopApp:
             fieldbackground=PANEL,
             foreground=TEXT,
             rowheight=max(21, line_height + 4),
-            font=("DejaVu Sans", 10),
+            font=(("Helvetica Neue" if is_macos() else "DejaVu Sans"), 10),
             borderwidth=0,
             bordercolor=PANEL,
             lightcolor=PANEL,
@@ -280,7 +293,7 @@ class DesktopApp:
             "Treeview.Heading",
             background=CARD,
             foreground=MUTED,
-            font=("DejaVu Sans", 10, "bold"),
+            font=(("Helvetica Neue" if is_macos() else "DejaVu Sans"), 10, "bold"),
             padding=4,
         )
         self.style.map(
@@ -361,9 +374,11 @@ class DesktopApp:
         self.root.option_add("*TCombobox*Listbox.selectBorderWidth", 0)
         self.header = ttk.Frame(self.root, padding=(16, 10))
         self.header.pack(fill="x")
-        ttk.Label(self.header, text="ICOMzero", font=("DejaVu Sans", 17, "bold")).pack(
-            side="left"
-        )
+        ttk.Label(
+            self.header,
+            text="ICOMzero",
+            font=(("Helvetica Neue" if is_macos() else "DejaVu Sans"), 17, "bold"),
+        ).pack(side="left")
         self.version_button = ttk.Button(
             self.header,
             text=app["VERSION"] + " · Updates",
@@ -451,6 +466,9 @@ class DesktopApp:
             self.update.check(startup=True)
 
     def maximize_window(self):
+        if is_macos():
+            self.root.state("zoomed")
+            return
         try:
             self.root.attributes("-zoomed", True)
         except self.tk.TclError:
@@ -677,7 +695,11 @@ class DesktopApp:
             }[key],
             anchor="w",
             fill=color,
-            font=("DejaVu Sans", 11, "bold" if selected else "normal"),
+            font=(
+                ("Helvetica Neue" if is_macos() else "DejaVu Sans"),
+                11,
+                "bold" if selected else "normal",
+            ),
         )
         if (
             key in ("ft8", "ft4")
@@ -719,7 +741,9 @@ class DesktopApp:
         top = ttk.Frame(frame)
         top.pack(fill="x", pady=(0, 10))
         self.frequency = self.label(
-            top, "—.——— MHz", font=("DejaVu Sans Mono", 23, "bold")
+            top,
+            "—.——— MHz",
+            font=(("Menlo" if is_macos() else "DejaVu Sans Mono"), 23, "bold"),
         )
         self.frequency.pack(side="left")
         self.radio_mode = tk.StringVar(value="USB")
@@ -789,9 +813,7 @@ class DesktopApp:
         self.ptt_button.bind(
             "<ButtonRelease-1>", lambda _: self.voice_release("pointer")
         )
-        self.voice_label = self.label(
-            talk, "Microphone required", style="Muted.TLabel"
-        )
+        self.voice_label = self.label(talk, "Microphone required", style="Muted.TLabel")
         self.voice_label.pack(side="left", padx=12)
         self.mic_level = tk.DoubleVar(value=self.store.read().get("voice_level", 50))
         ttk.Scale(
@@ -878,7 +900,7 @@ class DesktopApp:
         self.cw_text = tk.Text(
             text_frame,
             height=7,
-            font=("DejaVu Sans Mono", 13),
+            font=(("Menlo" if is_macos() else "DejaVu Sans Mono"), 13),
             bg=PANEL,
             fg=TEXT,
             relief="flat",
@@ -1890,7 +1912,9 @@ class DesktopApp:
         updates = ttk.Frame(logging)
         updates.grid(row=0, column=2, rowspan=11, sticky="nw", padx=(30, 0))
         self.label(
-            updates, "Application updates", font=("DejaVu Sans", 12, "bold")
+            updates,
+            "Application updates",
+            font=(("Helvetica Neue" if is_macos() else "DejaVu Sans"), 12, "bold"),
         ).pack(anchor="w", pady=(0, 12))
         updatebar = ttk.Frame(updates)
         updatebar.pack(fill="x")
@@ -1902,6 +1926,8 @@ class DesktopApp:
         self.install_button = self.button(
             updatebar, "Install / restart", self.install_update
         )
+        if is_macos():
+            self.install_button.configure(text="Open downloaded DMG")
         self.install_button.pack(fill="x", pady=4)
         self.check_launch = tk.BooleanVar(
             value=self.store.read().get("check_updates", True)
@@ -1930,11 +1956,16 @@ class DesktopApp:
         self.mic_choice = self.tk.StringVar(value=saved or automatic)
         self.label(frame, "Voice microphone").pack(anchor="w")
         self.mic_combo = self.ttk.Combobox(
-            frame, textvariable=self.mic_choice, state="readonly",
-            values=list(self.mic_choices), width=54,
+            frame,
+            textvariable=self.mic_choice,
+            state="readonly",
+            values=list(self.mic_choices),
+            width=54,
         )
         self.mic_combo.pack(anchor="w", pady=8, fill="x")
-        self.mic_combo.configure(postcommand=lambda: self.safe(self.refresh_microphones))
+        self.mic_combo.configure(
+            postcommand=lambda: self.safe(self.refresh_microphones)
+        )
         buttons = self.ttk.Frame(frame)
         buttons.pack(anchor="w")
         self.button(buttons, "Refresh microphones", self.refresh_microphones).pack(
@@ -1947,7 +1978,8 @@ class DesktopApp:
             frame,
             "Choose a connected internal or USB microphone. Disconnect before saving. "
             "Automatic prefers USB; a missing selected microphone prevents PTT.",
-            style="Muted.TLabel", wraplength=540,
+            style="Muted.TLabel",
+            wraplength=540,
         ).pack(anchor="w", pady=12)
 
     def refresh_microphones(self):
@@ -1962,7 +1994,8 @@ class DesktopApp:
         self.mic_choice.set(next(k for k, v in choices.items() if v == selected))
         self.notify(
             f"{len(devices)} microphone device(s) found"
-            if devices else "No hardware microphones found"
+            if devices
+            else "No hardware microphones found"
         )
 
     def save_microphone(self):
@@ -2082,6 +2115,14 @@ class DesktopApp:
             self.close()
             return
         self.require_disconnected()
+        if is_macos():
+            if not self.update.updater.path:
+                raise ValueError("Download a macOS update first")
+            import subprocess
+
+            subprocess.run(["/usr/bin/open", str(self.update.updater.path)], check=True)
+            self.notify("Quit ICOMzero before replacing the app from the DMG")
+            return
         from tkinter import simpledialog
 
         password = simpledialog.askstring(
@@ -2204,7 +2245,7 @@ class DesktopApp:
                     text=text,
                     anchor=anchor,
                     fill=MUTED,
-                    font=("DejaVu Sans", 10),
+                    font=(("Helvetica Neue" if is_macos() else "DejaVu Sans"), 10),
                     tags="axis",
                 )
             guides = (
@@ -2235,7 +2276,11 @@ class DesktopApp:
                     text=f"{name} {kind}",
                     anchor="nw" if kind == "start" else "ne",
                     fill=color,
-                    font=("DejaVu Sans", 10, "bold"),
+                    font=(
+                        ("Helvetica Neue" if is_macos() else "DejaVu Sans"),
+                        10,
+                        "bold",
+                    ),
                     tags="axis",
                 )
         if hz and start <= hz <= end:
@@ -2708,7 +2753,7 @@ class DesktopApp:
         repeated = identity in self.held
         prior = self.held.get(identity)
         self.held[identity] = prior or "ordinary"
-        control = bool(event.state & 4)
+        control = bool(event.state & (4 | (8 if is_macos() else 0)))
         if (
             event.keysym == "F11"
             or (control and event.keysym == "Return")
@@ -2723,7 +2768,9 @@ class DesktopApp:
         if control and event.keysym.lower() == "q":
             self.close()
             return "break"
-        if control and event.keysym == "space":
+        if control and (
+            event.keysym == "space" or (is_macos() and event.keysym == "period")
+        ):
             self.safe(self.sessions.stop_tx)
             return "break"
         if control and event.keysym in ("1", "2", "3", "4", "5", "6", "7"):
@@ -2919,6 +2966,9 @@ class DesktopApp:
         if getattr(self, "restart", False):
             import os, sys
 
-            os.execv(
-                sys.executable, [sys.executable, self.app["__file__"], "--desktop"]
+            args = (
+                [sys.executable, "--desktop"]
+                if getattr(sys, "frozen", False)
+                else [sys.executable, self.app["__file__"], "--desktop"]
             )
+            os.execv(sys.executable, args)

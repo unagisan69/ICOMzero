@@ -11,7 +11,7 @@ import subprocess
 import threading
 import time
 
-from runtime import target
+from runtime import target, is_macos
 from profiles import ProfileStore
 
 LEASE_SECONDS = 1.0
@@ -40,6 +40,10 @@ class CaptureDevice:
 
 def capture_devices():
     """Enumerate hardware capture PCMs only, not desktop monitor/default sinks."""
+    if is_macos():
+        from macos_audio import capture_devices as mac_devices
+
+        return mac_devices()
     try:
         result = subprocess.run(
             ["arecord", "-l"],
@@ -54,9 +58,7 @@ def capture_devices():
         return []
     devices = []
     for line in result.stdout.splitlines():
-        match = re.match(
-            r"card (\d+):\s*([A-Za-z0-9_-]+)\s.*device (\d+):", line
-        )
+        match = re.match(r"card (\d+):\s*([A-Za-z0-9_-]+)\s.*device (\d+):", line)
         if not match or any(
             name in line.lower() for name in ("dummy", "loopback", "monitor")
         ):
@@ -272,6 +274,10 @@ class Pacer:
         self.protection, self.fault, self.publish = protection, fault, publish
         self.rate = rate
         self.period = frame_ms / 1000
+        if is_macos() and microphone is None:
+            from macos_audio import Microphone as MacMicrophone
+
+            microphone = lambda rate: MacMicrophone(rate, frame_ms)
         self.microphone = microphone or (lambda rate: Microphone(rate, frame_ms))
         self.drain_seconds = drain_seconds
         self.drain_until = None
@@ -409,7 +415,9 @@ class Pacer:
             if reason or not self.keyed() or now - self.since > MAX_TX_SECONDS:
                 self.finish(now, reason or "Voice transmission stopped")
                 return
-            if now - self.last_audio > 0.15 or now - self.next_audio > max(0.04, 3 * self.period):
+            if now - self.last_audio > 0.15 or now - self.next_audio > max(
+                0.04, 3 * self.period
+            ):
                 self.finish(now, "Microphone stream stalled")
                 return
             if now >= self.next_audio:

@@ -22,10 +22,9 @@ STEPS = (1000, 500, 100)
 
 
 def config_path():
-    return (
-        Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-        / "icomzero/radio.json"
-    )
+    from runtime import config_directory
+
+    return config_directory() / "radio.json"
 
 
 class ProfileStore:
@@ -185,8 +184,10 @@ class ProfileStore:
         data = self.read()
         if key == "voice_device":
             if not isinstance(value, str) or (
-                value and not re.fullmatch(
-                    r"plughw:CARD=[A-Za-z0-9_-]+,DEV=\d+", value
+                value
+                and not re.fullmatch(
+                    r"(?:plughw:CARD=[A-Za-z0-9_-]+,DEV=\d+|coreaudio:[^\x00-\x1f]{1,200})",
+                    value,
                 )
             ):
                 raise ValueError("Choose an available microphone or Automatic")

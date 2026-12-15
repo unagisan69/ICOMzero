@@ -1,0 +1,99 @@
+# Apple Silicon macOS preview
+
+This work lives on `codex/macos-port` in the main ICOMzero repository. It reuses
+the desktop interface and radio/CW/FT8/FT4/map/log engines. It is a local preview,
+not a stable release or Mac App Store submission.
+
+## Run the preview
+
+The current build targets **Apple Silicon and macOS 26 or later**, matching
+the Python/Tk framework used on the test Mac. Intel and earlier macOS versions
+have not been packaged or validated. A wider deployment target requires a
+compatible Python/Tk build, not just changing the bundle's minimum-version text.
+
+- Open `ICOMzero Preview.app` from your user Applications folder after installing
+  the local preview, or open the generated `ICOMzero.app` from its DMG.
+- Use the existing Radio, CW, FT8, FT4, Map, Log and Settings sidebar. The window
+  opens maximized with native fonts. Command or Control + 1–7 changes tabs;
+  Command-Q quits, Command-Return toggles fullscreen. **Command-period** and
+  Stop TX provide an emergency stop; existing Control shortcuts also remain.
+- Audio settings select hardware microphones by Core Audio name. Automatic
+  prefers USB, then another hardware input. Missing selected microphones and
+  monitor/loopback sources do not fall back to another input for PTT.
+- Holding P/Talk requests microphone access. Allow the app in macOS
+  **Privacy & Security → Microphone** if prompted. The preview has microphone
+  and local-network usage descriptions and an audio-input entitlement.
+- Receive playback and short notifications use Core Audio through `sounddevice`.
+  Actual playback was tested with silence and radio reception. Voice microphone
+  permission failures are handled before PTT. Live voice/FT8/FT4 RF validation
+  remains pending; offline encoder/decoder tests do not establish RF performance.
+
+## Clock and update behavior
+
+FT8/FT4 timing uses a bounded, read-only `/usr/bin/sntp` query to `time.apple.com`.
+The app does not set or slew the Mac clock. It requires a finite offset plus
+reported uncertainty within **250 ms**; unavailable or invalid time verification
+blocks TX. Clock jumps and the existing RF guards remain active. Enable automatic
+Date & Time in macOS settings when needed. This preview requires internet for
+its Mac timing check; an offline Mac time source has not been implemented.
+
+GitHub checks run in a worker without relaunching a frozen app. Mac assets are
+named `ICOMzero_VERSION_macos_arm64.dmg`, with basename-only SHA256SUMS entries.
+A downloaded, verified DMG opens for manual replacement after quitting the app;
+Linux sudo/APT installation is never used on the Mac. No public Mac update asset
+exists until a Mac release is explicitly published.
+
+## Private data
+
+Defaults are `~/Library/Application Support/ICOMzero` for profiles, station
+settings, logs and diagnostics, and `~/Library/Caches/ICOMzero` for update data.
+Existing XDG overrides are honored for tests/migration. Private settings remain
+outside the repository, `.app` and DMG. This preview does not automatically import
+or alter settings on a Cardputer or uConsole.
+
+## Build locally
+
+Install Python with working Tk, Xcode command-line tools, and the dependencies
+in `packaging/macos/requirements.txt` inside a virtual environment. On the test
+Mac, Homebrew `python-tk@3.14` provides Tk 9.1. Use an explicit interpreter path
+when several Python installations are present.
+
+```sh
+/opt/homebrew/bin/python3.14 -m venv /tmp/icomzero-mac-env
+/tmp/icomzero-mac-env/bin/python -m pip install -r packaging/macos/requirements.txt
+MACOS_PYTHON=/tmp/icomzero-mac-env/bin/python bash packaging/build-macos.sh
+```
+
+Outputs are `build/macos/ICOMzero_VERSION_macos_arm64.dmg` and SHA256SUMS.
+`build/macos/dist` links to the generated `.app` in a temporary build directory;
+install from the DMG for a persistent copy. Assembly/signing uses a temporary
+folder to avoid Finder metadata added by file-provider-managed Documents folders.
+The build rebuilds native helpers and verifies ARM64 architecture and bundle
+signatures. Without `MACOS_CODESIGN_IDENTITY` it uses an **ad-hoc local signature**.
+Developer ID signing and Apple notarization remain future distribution steps;
+local signature verification is not notarization.
+
+```sh
+make decoder
+PYTHONPATH=app /tmp/icomzero-mac-env/bin/python tests/run_macos.py
+```
+
+The runner selects Linux adapters for existing Linux/device fixtures and runs
+native Mac backend tests separately. It uses temporary settings and Mac fonts
+for legacy render fixtures. Tests never open a physical radio/microphone.
+`ICOMzero.app/Contents/MacOS/ICOMzero --macos-check` verifies bundled helper/catalog
+presence and enumerates capture hardware without recording or connecting.
+
+## Validation so far
+
+The regression checks passed: 486 shared/platform tests and nine native Mac
+backend tests. On the user's Apple Silicon Mac (macOS 26.7.3): source UI launch, all seven tabs,
+microphone enumeration, orderly close, Core Audio playback, native FT8 and FT4
+encode/decode round-trips, read-only clock verification, and standalone bundle
+architecture/signature checks passed. A receive-only standalone-app test against
+the user's IC-7300MK2 received 1,196 packets / 1,148,160 PCM bytes with zero queue
+drops and clean logout. No RF transmission or automatic tuner was initiated.
+
+Still to validate: real microphone capture/permission interaction, live voice
+and digital TX, sleep/lid-close behavior during sessions, long-running stability,
+manual DMG upgrade, and distribution on another Mac without build tools.
