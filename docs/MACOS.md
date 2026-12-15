@@ -1,8 +1,9 @@
 # Apple Silicon macOS preview
 
-This work lives on `codex/macos-port` in the main ICOMzero repository. It reuses
-the desktop interface and radio/CW/FT8/FT4/map/log engines. It is a local preview,
-not a stable release or Mac App Store submission.
+The macOS port is part of the main ICOMzero repository. It reuses the desktop
+interface and radio/CW/FT8/FT4/map/log engines. The first public build is the
+[0.29.2 Apple Silicon preview](https://github.com/unagisan69/ICOMzero/releases/tag/v0.29.2).
+It is a GitHub prerelease, not a Mac App Store submission.
 
 ## Run the preview
 
@@ -11,8 +12,14 @@ the Python/Tk framework used on the test Mac. Intel and earlier macOS versions
 have not been packaged or validated. A wider deployment target requires a
 compatible Python/Tk build, not just changing the bundle's minimum-version text.
 
-- Open `ICOMzero Preview.app` from your user Applications folder after installing
-  the local preview, or open the generated `ICOMzero.app` from its DMG.
+- Download `ICOMzero_0.29.2_macos_arm64.dmg` and `SHA256SUMS` from the release.
+  Run `shasum -a 256 -c SHA256SUMS` in the download folder to verify the DMG.
+  Open the DMG, drag **ICOMzero.app** to Applications, and launch that installed copy.
+  The existing local test install is named `ICOMzero Preview.app`.
+- The public preview is **ad-hoc signed, not Developer ID signed or notarized**.
+  Gatekeeper may block it on another Mac; any decision to allow it belongs to
+  the user in macOS Privacy & Security. Xcode/build tools are not bundled or
+  required to run the app. Intel Macs are not supported by this preview.
 - Use the existing Radio, CW, FT8, FT4, Map, Log and Settings sidebar. The window
   opens maximized with native fonts. Command or Control + 1–7 changes tabs;
   Command-Q quits, Command-Return toggles fullscreen. **Command-period** and
@@ -42,8 +49,10 @@ its Mac timing check; an offline Mac time source has not been implemented.
 GitHub checks run in a worker without relaunching a frozen app. Mac assets are
 named `ICOMzero_VERSION_macos_arm64.dmg`, with basename-only SHA256SUMS entries.
 A downloaded, verified DMG opens for manual replacement after quitting the app;
-Linux sudo/APT installation is never used on the Mac. No public Mac update asset
-exists until a Mac release is explicitly published.
+Linux sudo/APT installation is never used on the Mac. Mac checks select the
+newest published release containing a native Mac DMG, including preview releases;
+draft releases and Linux-only releases are ignored. Linux and Cardputer keep
+their stable Latest release channel.
 
 ## Private data
 
@@ -88,7 +97,7 @@ presence and enumerates capture hardware without recording or connecting.
 
 ## Validation so far
 
-The regression checks passed: 486 shared/platform tests and 12 native Mac
+The regression checks passed: 486 shared/platform tests and 13 native Mac
 backend tests. On the user's Apple Silicon Mac (macOS 26.7.3): source UI launch, all seven tabs,
 microphone enumeration, orderly close, Core Audio playback, native FT8 and FT4
 encode/decode round-trips, read-only clock verification, and standalone bundle

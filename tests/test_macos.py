@@ -158,6 +158,51 @@ class MacAudio(unittest.TestCase):
 
 
 class MacPlatform(unittest.TestCase):
+    def test_mac_updates_find_published_dmg_without_linux_latest(self):
+        import json
+        from updater import Updater, REPO
+
+        def release(tag, names, **extra):
+            return dict(
+                tag_name=tag,
+                assets=[
+                    dict(
+                        name=n,
+                        browser_download_url=f"{REPO}/releases/download/{tag}/{n}",
+                    )
+                    for n in names
+                ],
+                **extra,
+            )
+
+        name = "ICOMzero_0.29.2_macos_arm64.dmg"
+        releases = [
+            release("v0.30.0", ["icomzero_0.30.0-1_arm64.deb", "SHA256SUMS"]),
+            release(
+                "v0.29.3", ["ICOMzero_0.29.3_macos_arm64.dmg", "SHA256SUMS"], draft=True
+            ),
+            release("v0.29.2", [name, "SHA256SUMS"], prerelease=True),
+        ]
+        with tempfile.TemporaryDirectory() as root, patch(
+            "updater.is_macos", return_value=True
+        ), patch("runtime.is_macos", return_value=True), patch(
+            "runtime.host_platform.machine", return_value="arm64"
+        ), patch(
+            "updater.fetch", return_value=json.dumps(releases).encode()
+        ) as fetch:
+            update = Updater("0.29.1", log_path=Path(root) / "timing.jsonl")
+            self.assertTrue(update.check())
+            self.assertEqual(update.release[1], name)
+            self.assertIn("?per_page=100", fetch.call_args.args[0])
+            update.current = "0.29.2"
+            self.assertFalse(update.check())
+            self.assertIsNone(update.release)
+            update.current = "0.29.1"
+            releases[-1]["assets"].pop()
+            fetch.return_value = json.dumps(releases).encode()
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                update.check()
+
     def test_native_asset_and_application_support(self):
         with patch("runtime.is_macos", return_value=True), patch(
             "runtime.host_platform.machine", return_value="arm64"

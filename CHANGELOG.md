@@ -1,7 +1,8 @@
 # Changelog
 
-## 0.29.2 — macOS preview (unreleased)
+## 0.29.2 — 2026-12-15 — Apple Silicon macOS preview
 
+- Publish the first Apple Silicon macOS 26+ preview DMG on GitHub. Mac updates select published Mac assets, including previews, while Linux/Cardputer keep their stable release channel. The Mac preview is ad-hoc signed and not notarized.
 - Add a layered receiver icon source with an automatic tinted appearance and an Xcode asset-compiler build step. Package Assets.car and its icon metadata when compiled. Compile and render the icon with Apple’s tools in default, dark, clear and tinted variants, with a matching generated ICNS fallback. Verify the installed app adopts the Mac’s current blue tint in Finder.
 
 ## 0.29.1 — macOS preview (unreleased)

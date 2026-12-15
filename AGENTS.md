@@ -9,6 +9,6 @@ ICOMzero supports Cardputer Zero plus generic 64-bit Linux desktops on AMD64
 and ARM64, including uConsole. Desktop microphone support includes internal
 and USB hardware; the uConsole itself needs an external microphone.
 
-The `codex/macos-port` branch adds an Apple Silicon preview. Read docs/MACOS.md
+The main repository includes an Apple Silicon macOS preview. Read docs/MACOS.md
 for platform boundaries, private-data paths and validation limits. Mac tests use
 tests/run_macos.py; avoid assuming ALSA, timedatectl or Debian updates on macOS.

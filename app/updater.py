@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 from urllib.request import Request, urlopen
-from runtime import release_asset, cache_directory
+from runtime import release_asset, cache_directory, is_macos
 from version import VERSION as __version__
 from update_log import TimingLog
 
@@ -89,6 +89,8 @@ class Updater:
             return self._check(timeout)
 
     def _check(self, timeout):
+        if is_macos():
+            return self._check_macos(timeout)
         release = json.loads(fetch(API, 1024 * 1024, timeout=timeout))
         tag = release["tag_name"]
         if release.get("draft") or release.get("prerelease"):
@@ -98,6 +100,44 @@ class Updater:
             return False
         name = release_asset(tag.lstrip("v"))
         assets = {a["name"]: a["browser_download_url"] for a in release["assets"]}
+        for asset in (name, "SHA256SUMS"):
+            if assets.get(asset) != f"{REPO}/releases/download/{tag}/{asset}":
+                raise ValueError("Release files are incomplete")
+        self.release = (tag.lstrip("v"), name, assets[name], assets["SHA256SUMS"])
+        return True
+
+    def _check_macos(self, timeout):
+        # Mac preview releases must not replace the Linux/Cardputer Latest release.
+        releases = json.loads(
+            fetch(
+                API.rsplit("/", 1)[0] + "?per_page=100",
+                4 * 1024 * 1024,
+                timeout=timeout,
+            )
+        )
+        if not isinstance(releases, list):
+            raise ValueError("Invalid Mac release list")
+        self.release = None
+        candidates = []
+        for release in releases:
+            if release.get("draft"):
+                continue
+            tag = release.get("tag_name", "")
+            try:
+                number = version(tag)
+            except ValueError:
+                continue
+            name = release_asset(tag.lstrip("v"))
+            assets = {
+                a["name"]: a["browser_download_url"] for a in release.get("assets", [])
+            }
+            if name in assets:
+                candidates.append((number, tag, name, assets))
+        if not candidates:
+            return False
+        number, tag, name, assets = max(candidates, key=lambda item: item[0])
+        if number <= version(self.current):
+            return False
         for asset in (name, "SHA256SUMS"):
             if assets.get(asset) != f"{REPO}/releases/download/{tag}/{asset}":
                 raise ValueError("Release files are incomplete")
