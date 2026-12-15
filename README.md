@@ -6,7 +6,7 @@
 
 **Your radio, on your Cardputer or uConsole.**
 
-Direct network listening · Live waterfall · CW receive & text keyer · FT8 / FT4 contacts & logging
+Direct network listening · Live waterfall · CW receive & text keyer · FT8 / FT4 contacts & logging · Live reception map
 
 [![Latest release](https://img.shields.io/github/v/release/unagisan69/ICOMzero?style=flat-square)](https://github.com/unagisan69/ICOMzero/releases/latest)
 [![Cardputer Zero](https://img.shields.io/badge/Cardputer_Zero-App_Store-70edbb?style=flat-square)](#install)
@@ -40,10 +40,10 @@ ICOMzero connects a **Cardputer Zero running the stock M5Stack Debian image** or
 Download the **desktop ARM64 package** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest), then install it on the uConsole:
 
 ```sh
-sudo apt install ./icomzero-desktop_0.24.3-1_arm64.deb
+sudo apt install ./icomzero-desktop_0.25.0-1_arm64.deb
 ```
 
-Open **ICOMzero** from the desktop menu. The native desktop interface has crisp system fonts, a full-width spectrum/waterfall, and persistent **Radio · CW · FT8 · FT4 · Log · Settings** navigation in a left sidebar. View or sync Log and browse Settings while Radio or FT8 continues. Switching Radio ↔ FT8 hands off the radio connection. **Ctrl+1–6** selects tabs and **Ctrl+Space** stops TX from any tab. The window opens maximized and remains resizable. Hold **P** or the **Talk** button for Radio voice PTT with a USB microphone. The interface is keyboard-first: **↑/↓ navigate**, **←/→ tune**, **Ctrl+↑/↓ zoom**, **Ctrl+←/→ volume**, **Ctrl+M mute**. Click the spectrum/waterfall to tune; its history stays aligned while retuning. Green/red band-edge guides show Region 2 boundaries. The dedicated CW workspace has a closer waterfall restricted to the band’s CW segment, scrollable decoding, CQ and typed-text controls. Desktop alerts report saved QSOs and errors. Trackball navigation is optional. **Ctrl+Enter** toggles fullscreen; **Ctrl+Q** quits safely. Profiles and logs use the same private format as Cardputer.
+Open **ICOMzero** from the desktop menu. The native desktop interface has crisp system fonts, a full-width spectrum/waterfall, and persistent **Radio · CW · FT8 · FT4 · Map · Log · Settings** navigation in a left sidebar. View or sync Log and browse Settings while Radio or FT8 continues. Switching Radio ↔ FT8 hands off the radio connection. **Ctrl+1–7** selects tabs and **Ctrl+Space** stops TX from any tab. The window opens maximized and remains resizable. Hold **P** or the **Talk** button for Radio voice PTT with a USB microphone. The interface is keyboard-first: **↑/↓ navigate**, **←/→ tune**, **Ctrl+↑/↓ zoom**, **Ctrl+←/→ volume**, **Ctrl+M mute**. Click the spectrum/waterfall to tune; its history stays aligned while retuning. Green/red band-edge guides show Region 2 boundaries. The dedicated CW workspace has a closer waterfall restricted to the band’s CW segment, scrollable decoding, CQ and typed-text controls. Desktop alerts report saved QSOs and errors. Trackball navigation is optional. **Ctrl+Enter** toggles fullscreen; **Ctrl+Q** quits safely. Profiles and logs use the same private format as Cardputer.
 
 [Installation, full controls and migration →](docs/UCONSOLE.md)
 
@@ -54,7 +54,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.24.3-1_arm64.deb
+sudo apt install ./icomzero_0.25.0-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)
@@ -111,6 +111,22 @@ The IC-7300MK2 supports native text-keyer transmission: **Call CQ**, typed lines
 Measured RF output can differ from the power setting. Network-polled SWR/ALC protection supplements the radio's own protection; it cannot guarantee instantaneous cutoff during a disconnect. IC-7300MK2 is the physically validated FT8 platform.
 
 [FT8 operation →](docs/USER_GUIDE.md#ft8-contacts) · [Clock and RF protection →](docs/USER_GUIDE.md#clock-and-rf-protection)
+
+### 🌍 Signal reach map
+
+- **Heard me** plots PSK Reporter reports for your callsign, with SNR, distance and report age.
+- **I heard** includes local FT8/FT4 decodes and reports received by your callsign. **QSOs** shows recent onboard contacts with known grids.
+- Filter by band, mode and 15 minutes to 24 hours. Select stations with the keyboard or, on uConsole, click map markers.
+- **uConsole:** open the Map sidebar tab. **Cardputer:** choose Map in the launcher, or **M / Tab → Map** inside FT8/FT4. Digital reception and automation continue while viewing Map. On Cardputer, Tab/Esc returns to decodes and Space stops digital TX; uConsole keeps Ctrl+Space / Stop TX available.
+- Offline world background and cached spots; internet is needed for live reports. Locations are approximate grid centers and reports show observed reception, not complete coverage. No map API key is needed and ICOMzero does not upload spots.
+
+[Map controls and data sources →](docs/USER_GUIDE.md#reception-map)
+
+| uConsole Map | Cardputer Map |
+| :---: | :---: |
+| ![Native Map with synthetic reception reports](docs/images/uconsole-map.png) | ![Compact Map with synthetic reception reports](docs/images/map.png) |
+
+*Map previews use synthetic demonstration reports.*
 
 ### 📖 Onboard logbook
 

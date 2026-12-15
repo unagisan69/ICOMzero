@@ -4,7 +4,7 @@
 
 ICOMzero supports the **ClockworkPi uConsole running ARM64 Debian with a graphical desktop**, alongside the original Cardputer Zero build. The desktop frontend shares the same radio protocols, CW decoder, FT8 engine, logbook and settings. The native desktop frontend uses crisp system fonts, resizable tables and a full-width spectrum/waterfall. It does not require the Cardputer LCD or keypad devices.
 
-Four persistent icon tabs in the left sidebar—**Radio, FT8, Log and Settings**—replace the compact launcher. Browse or add contacts, sync the log, or view settings while reception and FT8 sequencing continue in the background. The active session and emergency **Stop TX** remain visible. The rounded FT8 tab carries a red dot while armed or transmitting, even when viewing another tab. Closing the window, quitting from the keyboard or receiving a termination signal cancels RF work and waits for radio logout before exiting. Switching between Radio and FT8 cleanly hands off the radio connection; Log and Settings never own that connection. Connection changes and app installation require disconnecting first; station changes require stopping TX automation.
+Seven persistent icon tabs in the left sidebar—**Radio, CW, FT8, FT4, Map, Log and Settings**—replace the compact launcher. Map, Log and Settings leave the active radio/digital session running. Map shows live PSK Reporter reception paths, local decodes or recent QSOs with band/mode/time filters. Use **↑/↓** on the map to select stations, **B** for the next map band filter, **V** to change map source, or Tab through the filter controls. Map filters never change radio tuning. The global **Stop TX** button and **Ctrl+Space** remain available. Switching Radio/CW ↔ FT8/FT4 or switching digital protocols hands off the radio connection. Closing the application stops RF work and logs out of the radio.
 
 The port is **keyboard-first**. Trackball clicks and the on-screen navigation buttons are optional. The desktop window works through X11/XWayland; the tested device runs Debian 13, labwc/Wayland and a 1280×720 screen.
 
@@ -14,11 +14,11 @@ The port is **keyboard-first**. Trackball clicks and the on-screen navigation bu
 
 ## Install
 
-Download **`icomzero-desktop_0.18.0-1_arm64.deb`** and **SHA256SUMS** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). On the uConsole, check the package and install it:
+Download **`icomzero-desktop_0.25.0-1_arm64.deb`** and **SHA256SUMS** from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). On the uConsole, check the package and install it:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-sudo apt install ./icomzero-desktop_0.18.0-1_arm64.deb
+sudo apt install ./icomzero-desktop_0.25.0-1_arm64.deb
 ```
 
 Use the **desktop** package on uConsole. `icomzero_VERSION-1_arm64.deb` is the Cardputer build; the two variants have the same Debian package name and are alternatives, not separate apps installed together.
@@ -41,7 +41,7 @@ The package installs its own launcher, icon, Python modules and native FT8 helpe
 
 | Key | Action |
 | --- | --- |
-| **Ctrl+1 / 2 / 3 / 4 / 5** | Radio / FT8 / FT4 / Log / Settings |
+| **Ctrl+1 / 2 / 3 / 4 / 5 / 6 / 7** | Radio / CW / FT8 / FT4 / Map / Log / Settings |
 | **Ctrl+Tab** | Cycle tabs |
 | **Tab / Shift+Tab** | Move keyboard focus between controls |
 | **↑ / ↓** | Browse tables and lists, select FT8 decodes, or scroll CW history |
@@ -136,7 +136,7 @@ sudo apt install build-essential python3-tk python3-pil python3-pil.imagetk pyth
 make check
 make test
 make package-desktop
-sudo apt install ./build/icomzero-desktop_0.18.0-1_arm64.deb
+sudo apt install ./build/icomzero-desktop_0.25.0-1_arm64.deb
 ```
 
 The existing `make package APPBUILDER=/path/to/AppBuilder` target still builds the Cardputer package. Desktop packaging does not require AppBuilder or install APPLaunch files.
