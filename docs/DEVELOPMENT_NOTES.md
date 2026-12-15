@@ -1,0 +1,111 @@
+# Development reference
+
+Reviewed 2026-12-15 after syncing local main from `536b9e7` (0.27.2) to
+`424b849` (0.28.2). These notes describe that snapshot, not a claim that it
+will always be the latest version. The changelog and current source remain
+the authority for later changes.
+
+## Upstream additions
+
+| Version / commits | Features and behavior |
+| --- | --- |
+| 0.28.0 — `30c31c9`, `dfcccd8` | General Linux desktop support on AMD64 and ARM64; hardware microphone selection; font-metric-based desktop scaling; architecture-aware builds and updates; receive-test cleanup improvements. |
+| 0.28.1 — `1a94a85` | One bounded retry for transient/empty clock-command replies before stopping FT8/FT4. Explicit unhealthy reports still stop immediately. |
+| 0.28.2 — `424b849` | Cardputer ES8389/PipeWire capture and playback handoff; 20 ms Icom voice framing/pacing and buffered tail drain; expanded Chinese remote-access instructions. |
+
+## Platforms and release packaging
+
+- The desktop app is now for ordinary Linux PCs/laptops as well as uConsole.
+  Supported Debian architectures are `amd64` and `arm64`; 32-bit and unknown
+  desktop architectures are rejected. Cardputer remains a separate ARM64 build.
+- Release assets for 0.28.2 are:
+  - `icomzero-desktop_0.28.2-1_amd64.deb`
+  - `icomzero-desktop_0.28.2-1_arm64.deb`
+  - `icomzero_0.28.2-1_arm64.deb`
+  - `SHA256SUMS`, covering all three packages.
+- `app/runtime.py`: `package_architecture()` maps the native machine and word
+  size; `release_asset()` selects both the platform prefix and architecture.
+  Do not restore the old assumption that every desktop asset is ARM64.
+- `app/update_install.py` validates native architecture and the desktop marker
+  before invoking APT. It must not accept the Cardputer package as a desktop
+  update merely because both are ARM64.
+- `packaging/build-desktop.sh` builds natively on AMD64/ARM64, forces a rebuild
+  of the FT8/FT4 helpers, validates their ELF machine IDs, and derives library
+  version dependencies with `dpkg-shlibdeps`. Desktop audio permits
+  `pipewire-pulse | pulseaudio`. A package built on a newer distribution can
+  require newer glibc; build locally when the release binary is incompatible.
+- The vendored FT8 parser now uses C99 `PRIx64` format macros for portable
+  `uint64_t` logging; preserve this change on both ABIs.
+
+## Desktop audio and interface
+
+- **Settings → Audio** selects real internal or USB capture hardware.
+  Automatic selection prefers USB, then another real hardware microphone.
+  The user's uConsole has no onboard mic, but a Linux laptop can have one.
+- `app/voice.py`: `CaptureDevice` / `capture_devices()` enumerate ALSA hardware,
+  excluding monitor, dummy and loopback devices. Stable selections use
+  `plughw:CARD=<card-id>,DEV=<device>` rather than a changeable card index.
+- `voice_device` is an app preference in `ProfileStore`, not a per-radio field.
+  A missing explicitly selected microphone blocks PTT instead of silently
+  selecting another device. Saving microphone selection requires disconnecting.
+- Navigation artwork, minimum window dimensions and table row heights follow
+  actual font metrics, including KDE/XWayland HiDPI cases. Preserve native
+  font rendering rather than scaling the old Cardputer framebuffer.
+- Settings now has Radio profiles, Station, FT8 / FT4, Logging & updates, and
+  Audio sub-tabs. `show_updates()` selects Logging & updates at index 3.
+- The `--test-audio` path waits for radio logout and playback shutdown before
+  reporting its result; it no longer assumes two seconds is enough cleanup.
+
+## Cardputer voice and Icom pacing
+
+- When ES8389 capture hardware is present, Cardputer microphone capture uses
+  ALSA's `pulse` device with explicit PipeWire source
+  `alsa_input.platform-sound.stereo-fallback`. This avoids capturing a speaker
+  monitor or preferring an attached USB dongle over the built-in codec.
+- `Receiver` supplies a Cardputer-only `pause_playback` callback. Voice enters
+  a pausing phase before opening the microphone, polls playback shutdown
+  without blocking CI-V, and has a bounded busy timeout. Playback can resume
+  after voice; the callback is reset during receiver cleanup.
+- Icom voice uses 20 ms frames (48 kHz mono S16 = 1,920 bytes), split by
+  `send_voice_frame()` into tracked packets of at most 1,364 bytes. The current
+  radio TX buffer is 150 ms, with a 20 ms allowance for voice tail draining.
+- `Pacer.advance_audio()` avoids bursting a backlog after a late tick.
+  `Microphone` accepts a frame duration. Preserve the distinction between
+  20 ms Icom sessions and the default 10 ms pacing used by other callers.
+- These changes follow the IC-705 silent-voice report. Code changes and tests
+  are not proof that the reporter's IC-705 RF/audio problem is resolved.
+
+## Clock verification
+
+- `_clock_query()` retries failed, empty, unavailable or timed-out command
+  replies once, within a two-second budget **per command**, with a short gap.
+- A valid negative health report is not retried or replaced by an old cached
+  success. Malformed chrony data still fails verification. Persistent errors
+  identify which query/check could not be verified.
+- The existing 250 ms error/correction limit, bounded chrony holdover, source
+  checks and clock-jump stops remain in force. Do not bypass them to address
+  transient command failures.
+
+## Documentation and validation limits
+
+- README and `docs/UCONSOLE.md` now describe Linux desktops generally, the
+  three package choices, local native builds, microphone selection and scaling.
+- `docs/SETUP.zh-CN.md` expands same-LAN, routed remote access and troubleshooting
+  guidance; consult it before answering Chinese IC-705/PTT support questions.
+- The README reports Kubuntu/KDE HiDPI, internal microphone capture and live
+  IC-7300MK2 receive testing. It separately leaves live desktop microphone/RF
+  validation pending. Do not turn capture/receive validation into a TX claim.
+- A remaining documentation discrepancy: the Chinese Auto CQ paragraph says
+  one initial CQ, while `DEFAULTS['auto_cq_count']` is 2 and configurable.
+  Prefer current settings/source when describing the default; this sync task
+  records the discrepancy without modifying the user's upstream behavior.
+
+## Local sync verification
+
+The checkout was fast-forwarded without overwriting local changes. Reviewed
+all four incoming commits and verified the published 0.28.2 release has the
+three architecture/platform packages plus checksums. Focused verification passed: **90 existing tests** — 15 clock-health,
+7 Linux platform/update, 24 voice, and 44 desktop/receiver-responsiveness
+checks. This was focused validation, not a rerun of the entire suite.
+No device installation, radio connection, transmission or new release is
+part of this source-sync operation.
