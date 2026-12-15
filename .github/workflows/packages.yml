@@ -1,0 +1,91 @@
+name: ICOMzero 0.28.2 packages
+on:
+  push:
+    branches: [build/icomzero-0.28.2]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:bookworm
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y build-essential git ca-certificates python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
+      - uses: actions/checkout@v4
+        with:
+          ref: 424b84976d687e670eb19372ab6149448358770b
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -eu
+          test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
+          make check
+          make package-desktop
+          if [ "$(dpkg --print-architecture)" = arm64 ]; then
+            git clone https://github.com/CardputerZero/AppBuilder.git /tmp/AppBuilder
+            git -C /tmp/AppBuilder checkout fe26c8870df71108e4c239cfa6fb0fae77bcca98
+            make package APPBUILDER=/tmp/AppBuilder
+          fi
+          for pkg in build/*.deb; do
+            test "$(dpkg-deb -f "$pkg" Version)" = 0.28.2
+            test "$(dpkg-deb -f "$pkg" Architecture)" = "$(dpkg --print-architecture)"
+            test "$(dpkg-deb -f "$pkg" Package)" = icomzero
+            dpkg-deb -f "$pkg" Depends
+            tmp=$(mktemp -d)
+            dpkg-deb -x "$pkg" "$tmp"
+            dir=$(dirname "$(find "$tmp" -name icomzero-ft8-decode)")
+            cmp app/voice.py "$dir/voice.py"
+            cmp app/radio.py "$dir/radio.py"
+            cmp app/icomzero "$dir/icomzero"
+            PYTHONPATH="$dir:tests" python3 -m unittest -v test_voice test_clock_health test_ft8_station.ClockOffset test_ft8_station.Waveforms.test_standard_messages_round_trip test_ft4.FT4Audio.test_standard_exchange_and_pota_waveforms_round_trip
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.arch }}
+          path: build/*.deb
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          files=(icomzero_0.28.2-1_arm64.deb icomzero-desktop_0.28.2-1_{amd64,arm64}.deb)
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat > notes.md <<'EOF'
+          Cardputer Zero now pauses receive playback before opening the ES8389 microphone through PipeWire and resumes playback after voice use. Icom voice uses 20 ms frames with improved buffering, jitter handling and end-of-speech audio.
+
+          * Intel or AMD PC — download **icomzero-desktop_0.28.2-1_amd64.deb**.
+          * uConsole or other 64-bit ARM desktop — download **icomzero-desktop_0.28.2-1_arm64.deb**.
+          * Cardputer Zero — download **icomzero_0.28.2-1_arm64.deb**.
+
+          Thanks to [@askachao2026 for the IC-705 report](https://github.com/CardputerZero/cardputerzero.github.io/discussions/51#discussioncomment-20413592). The changes passed offline tests. This release has not been independently tested on a live IC-705.
+
+          The [Chinese setup guide](https://github.com/unagisan69/ICOMzero/blob/v0.28.2/docs/SETUP.zh-CN.md#外网远程连接) now covers VPN access and receive-only checks. Packages built on Debian 12.
+
+          Download SHA256SUMS alongside your package and run `sha256sum --check --ignore-missing SHA256SUMS` before installation. See the [installation guide](https://github.com/unagisan69/ICOMzero/blob/v0.28.2/README.md#install).
+          EOF
+          gh release create v0.28.2 --target 424b84976d687e670eb19372ab6149448358770b --draft --title "ICOMzero 0.28.2 — Cardputer and Icom voice audio fixes" --notes-file notes.md "${files[@]}" SHA256SUMS
+          mkdir verify
+          gh release download v0.28.2 --dir verify
+          cmp SHA256SUMS verify/SHA256SUMS
+          (cd verify && sha256sum -c SHA256SUMS)
+          gh release edit v0.28.2 --draft=false --latest
