@@ -33,7 +33,9 @@ compatible Python/Tk build, not just changing the bundle's minimum-version text.
 FT8/FT4 timing uses a bounded, read-only `/usr/bin/sntp` query to `time.apple.com`.
 The app does not set or slew the Mac clock. It requires a finite offset plus
 reported uncertainty within **250 ms**; unavailable or invalid time verification
-blocks TX. Clock jumps and the existing RF guards remain active. Enable automatic
+blocks TX unless a verified sample is at most two minutes old and its error,
+clock continuity and conservative 100 ppm drift allowance remain inside the
+same 250 ms bound. Invalid or unsafe measurements clear this holdover immediately. Clock jumps and the existing RF guards remain active. Enable automatic
 Date & Time in macOS settings when needed. This preview requires internet for
 its Mac timing check; an offline Mac time source has not been implemented.
 
@@ -86,7 +88,7 @@ presence and enumerates capture hardware without recording or connecting.
 
 ## Validation so far
 
-The regression checks passed: 486 shared/platform tests and nine native Mac
+The regression checks passed: 486 shared/platform tests and 12 native Mac
 backend tests. On the user's Apple Silicon Mac (macOS 26.7.3): source UI launch, all seven tabs,
 microphone enumeration, orderly close, Core Audio playback, native FT8 and FT4
 encode/decode round-trips, read-only clock verification, and standalone bundle

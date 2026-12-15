@@ -23,6 +23,51 @@ def devices():
 
 
 class MacClock(unittest.TestCase):
+    def setUp(self):
+        self.sample_patch = patch("macos_clock._sample", None)
+        self.sample_patch.start()
+        self.addCleanup(self.sample_patch.stop)
+
+    def test_transient_failure_uses_bounded_verified_holdover(self):
+        with patch("macos_clock.time.time", return_value=1000) as wall, patch(
+            "macos_clock.time.monotonic", return_value=500
+        ) as mono, patch("macos_clock.subprocess.run") as run:
+            run.return_value = subprocess.CompletedProcess(
+                [], 0, b"+0.070 +/- 0.030 server"
+            )
+            self.assertTrue(health()[0])
+            run.side_effect = subprocess.TimeoutExpired("sntp", 3)
+            wall.return_value = 1090
+            mono.return_value = 590
+            self.assertIn("holdover", health()[1])
+            wall.return_value = 1121
+            mono.return_value = 621
+            self.assertFalse(health()[0])
+
+    def test_holdover_cannot_mask_clock_jump_or_unsafe_measurement(self):
+        for report in (b"+0.260 +/- 0.001 server", b"invalid"):
+            with patch("macos_clock._sample", (1000, 500, 0.1)), patch(
+                "macos_clock.time.time", return_value=1010
+            ), patch("macos_clock.time.monotonic", return_value=510), patch(
+                "macos_clock.subprocess.run",
+                return_value=subprocess.CompletedProcess([], 0, report),
+            ):
+                self.assertFalse(health()[0])
+                with patch("macos_clock.subprocess.run", side_effect=OSError):
+                    self.assertFalse(health()[0])
+        with patch("macos_clock._sample", (1000, 500, 0.1)), patch(
+            "macos_clock.time.time", return_value=1011
+        ), patch("macos_clock.time.monotonic", return_value=510):
+            self.assertFalse(health()[0])
+
+    def test_holdover_drift_cannot_exceed_error_budget(self):
+        with patch("macos_clock._sample", (1000, 500, 0.245)), patch(
+            "macos_clock.time.time", return_value=1090
+        ), patch("macos_clock.time.monotonic", return_value=590), patch(
+            "macos_clock.subprocess.run", side_effect=OSError
+        ):
+            self.assertFalse(health()[0])
+
     def test_read_only_query_checks_offset_and_uncertainty(self):
         for text, expected in [
             ("+0.071637 +/- 0.034020 time.apple.com 1.2.3.4", True),

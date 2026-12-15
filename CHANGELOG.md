@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.1 — macOS preview (unreleased)
+
+- Keep a recent verified Mac clock sample through transient SNTP failures for up to two minutes, with a conservative drift allowance inside the 250 ms timing budget. Invalidate holdover after a clock jump, invalid/unsafe measurement or expiry. Prevent a single missing time-server reply from interrupting the final 73 before contact logging.
+
 ## 0.29.0 — macOS preview (unreleased)
 
 - Begin an Apple Silicon macOS port on the shared desktop codebase: native fonts/Command shortcuts, Core Audio receive output and bounded microphone streams, hardware input selection, local notifications, private Application Support paths, and read-only SNTP timing verification with the existing 250 ms bound. Keep Linux/Cardputer adapters intact.
