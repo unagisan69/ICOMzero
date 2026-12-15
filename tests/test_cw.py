@@ -203,6 +203,23 @@ class CW(unittest.TestCase):
         self.assertEqual(state["text"].strip(), "CQ TEST K1ABC 599")
         self.assertLess(abs(state["pitch"] - 600), 10)
 
+    def test_close_carrier_does_not_blank_an_already_locked_station(self):
+        x = np.frombuffer(recording(wpm=24, hz=498, noise=0.015), dtype="<i2")
+        x = x.astype(float) / 32768
+        seconds = np.arange(len(x)) / 48000
+        for separation in (100, 150):
+            with self.subTest(separation=separation):
+                # A second signal enters after acquisition. It contaminates
+                # the broad FFT concentration/noise bins, but lies outside
+                # the wanted carrier's short coherent detection window.
+                y = x + 0.25 * np.sin(2 * np.pi * (498 + separation) * seconds) * (
+                    seconds > 2
+                )
+                pcm = (np.clip(y, -1, 1) * 32767).astype("<i2").tobytes()
+                state = self.decode(pcm)
+                self.assertEqual(state["text"].strip(), "CQ TEST K1ABC 599")
+                self.assertLess(abs(state["pitch"] - 498), 10)
+
     def test_manual_tone_finds_carrier_between_selector_steps(self):
         core = Core(tone=700)
         core.feed(recording(hz=747))
@@ -246,6 +263,80 @@ class CW(unittest.TestCase):
             noise = noise / np.std(noise) * 0.05
             pcm = (np.clip(noise, -1, 1) * 32767).astype("<i2").tobytes()
             self.assertEqual(self.decode(pcm)["text"].strip(), "", bandwidth)
+
+    def weak_channel(self, seed=843, tail=0):
+        tone = (
+            np.frombuffer(recording(wpm=20, hz=380, noise=0), dtype="<i2").astype(float)
+            / 32768
+        )
+        count = len(tone) + 48000 * tail
+        rng = np.random.default_rng(seed)
+        hz = np.fft.rfftfreq(count, 1 / 48000)
+        spectrum = np.fft.rfft(rng.normal(size=count))
+        spectrum[(hz < 300) | (hz > 900)] = 0
+        noise = np.fft.irfft(spectrum, count)
+        noise *= 0.08 / np.std(noise)
+        signal = noise.copy()
+        signal[: len(tone)] += tone * 0.4
+        return (np.clip(signal, -1, 1) * 32767).astype("<i2").tobytes(), len(tone) * 2
+
+    def test_weak_filtered_channel_character_error_budget(self):
+        target = "CQTESTK1ABC599"
+        errors = []
+        for seed in (1, 5, 87, 315, 843):
+            pcm, _ = self.weak_channel(seed)
+            text = self.decode(pcm)["text"].replace(" ", "").replace("\n", "")
+            row = list(range(len(target) + 1))
+            for letter in text:
+                out = [row[0] + 1]
+                for i, wanted in enumerate(target):
+                    out.append(
+                        min(out[-1] + 1, row[i + 1] + 1, row[i] + (letter != wanted))
+                    )
+                row = out
+            errors.append(row[-1])
+        # Known generated text, no callsign or language substitutions. The
+        # previous detector averaged 18.2 edits across these five fixed seeds.
+        self.assertLessEqual(sum(errors) / len(errors), 7, errors)
+
+    def test_weak_station_stop_does_not_append_receiver_noise(self):
+        pcm, cutoff = self.weak_channel(tail=12)
+        core = Core()
+        for i in range(0, cutoff, 960):
+            core.feed(pcm[i : min(i + 960, cutoff)])
+        before = core.snapshot()["text"].rstrip()
+        for i in range(cutoff, len(pcm), 960):
+            core.feed(pcm[i : i + 960])
+        self.assertEqual(core.snapshot()["text"].rstrip(), before)
+
+    def test_improving_channel_uses_short_edges_and_stays_quiet_after_station(self):
+        tone = (
+            np.frombuffer(
+                recording(text="CQ TEST K1ABC 599 " * 3, hz=393, noise=0), dtype="<i2"
+            ).astype(float)
+            / 32768
+        )
+        count = len(tone) + 12 * 48000
+        rng = np.random.default_rng(16)
+        hz = np.fft.rfftfreq(count, 1 / 48000)
+        spectrum = np.fft.rfft(rng.normal(size=count))
+        spectrum[(hz < 300) | (hz > 900)] = 0
+        signal = np.fft.irfft(spectrum, count)
+        signal *= 0.05 / np.std(signal)
+        gain = np.where(np.arange(len(tone)) < 3 * 48000, 0.4, 1)
+        signal[: len(tone)] += tone * gain
+        pcm = (np.clip(signal, -1, 1) * 32767).astype("<i2").tobytes()
+        cutoff = len(tone) * 2
+        core = Core()
+        for i in range(0, cutoff, 9600):
+            core.feed(pcm[i : min(i + 9600, cutoff)])
+        self.assertEqual(core.narrow.mode, "weak")
+        self.assertTrue(core.narrow.short)
+        before = core.snapshot()["text"].rstrip()
+        self.assertGreaterEqual(before.count("CQ TEST K1ABC"), 2)
+        for i in range(cutoff, len(pcm), 9600):
+            core.feed(pcm[i : i + 9600])
+        self.assertEqual(core.snapshot()["text"].rstrip(), before)
 
     def test_unkeyed_carrier_has_no_speed_estimate(self):
         pcm = (
@@ -399,7 +490,7 @@ class RadioCW(unittest.TestCase):
             civ.tick(1.03)
             self.assertEqual(stream.sent[-1], b"\x04")
 
-    def test_w_toggles_decoding_without_changing_mode_or_frequency(self):
+    def test_w_opens_cw_workspace_without_transmitting(self):
         import os, runpy
         from pathlib import Path
         from unittest.mock import Mock
@@ -442,7 +533,7 @@ class RadioCW(unittest.TestCase):
         finally:
             os.close(read)
             os.close(write)
-        rx.command.assert_not_called()
+        rx.command.assert_called_once_with("mode", 3)
         self.assertEqual(rx.frequency, 7054000)
         self.assertEqual(rx.radio_state["mode"], 0)
         self.assertIn(True, [call.args[0] for call in decoder.configure.call_args_list])
@@ -513,7 +604,7 @@ class RadioCW(unittest.TestCase):
             os.close(write)
         self.assertEqual(moves, [-1, 1])
         rx.tune.assert_not_called()
-        rx.command.assert_not_called()
+        rx.command.assert_called_once_with("mode", 3)
 
     def test_holding_f_repeats_scroll_until_release(self):
         import os, runpy, threading

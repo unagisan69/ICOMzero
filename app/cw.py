@@ -60,6 +60,7 @@ class Timing:
         self.pending_gap = None
         self.dirty = True
         self.unit = 0.06
+        self.edge_bias = 0.0
         self.learned = False
         self.history = deque(maxlen=64)
         self.transitions = 0
@@ -247,6 +248,7 @@ class Timing:
                     self.flush()
 
     def transition(self, down, stamp):
+        stamp += self.edge_bias * (1 if down else -1)
         duration = stamp - self.changed
         was_down = self.down
         self.down, self.changed = down, stamp
@@ -298,6 +300,102 @@ class Timing:
                 # mark, after its full duration is known, while showing a preview.
 
 
+class ToneEdges:
+    """Short coherent envelope for a confirmed strong carrier."""
+
+    def __init__(self, text="", offset=0):
+        self.timing = Timing(text, offset)
+        # A boxcar crossing at 30% expands a mark by 8 ms. Correct its
+        # rising/falling edges rather than teaching the speed tracker that bias.
+        self.timing.edge_bias = 0.004
+        self.peak = 0.0
+        self.pitch = None
+        self.oscillator = None
+
+    def detect(self, samples, pitch, stamp):
+        # Match the center/delay of the weaker carrier's 80 ms window.
+        middle = samples[360:600]
+        pitch = round(pitch, 1)
+        if pitch != self.pitch:
+            self.pitch = pitch
+            self.oscillator = np.exp(-2j * np.pi * pitch * np.arange(240) / 12000)
+        envelope = float(abs(np.dot(middle, self.oscillator)) / len(middle))
+        self.peak = max(envelope, self.peak * 0.9999)
+        rms = float(np.sqrt(np.mean(middle * middle)))
+        # Reject small receiver-noise peaks relative to the carrier. During
+        # deep fades, a highly coherent tone may still be a valid mark below
+        # that threshold; unrelated noise/interfering tones lack this coherence.
+        down = envelope > max(1e-5, 0.3 * self.peak) or (
+            envelope > max(1e-5, 0.08 * self.peak) and envelope > 0.6 * rms
+        )
+        self.timing.feed(down, stamp)
+        return down
+
+
+class NarrowTone:
+    """A matched tone envelope for a confirmed, low-SNR CW carrier."""
+
+    def __init__(self, text="", offset=0):
+        self.timing = Timing(text, offset)
+        self.fast = ToneEdges(text, offset)
+        self.envelopes = deque(maxlen=400)
+        self.ratios = deque(maxlen=400)
+        self.mode = None
+        self.start = None
+        self.oscillator = None
+        self.tone = None
+        self.tick = 0
+        self.low = self.high = 0
+        self.quality = deque(maxlen=1600)
+        self.short = False
+        self.short_peak = 0.0
+        self.short_oscillator = None
+
+    def detect(self, samples, pitch, ratio, stamp):
+        if self.start is None:
+            self.start = stamp
+        self.ratios.append(ratio)
+        self.quality.append(ratio)
+        fast_down = (
+            self.fast.detect(samples, pitch, stamp) if self.mode != "weak" else False
+        )
+        if self.mode == "strong":
+            return fast_down
+        tone = round(pitch, 1)
+        if self.tone != tone:
+            self.tone = tone
+            self.oscillator = np.exp(
+                -2j * np.pi * tone * np.arange(len(samples)) / 12000
+            )
+            self.short_oscillator = np.exp(-2j * np.pi * tone * np.arange(240) / 12000)
+        envelope = float(abs(np.dot(samples, self.oscillator)) / len(samples))
+        self.envelopes.append(envelope)
+        self.tick += 1
+        if self.tick % 20 == 0 or self.tick == 1:
+            self.low, self.high = np.percentile(self.envelopes, [15, 95])
+            strength = float(np.percentile(self.ratios, 90))
+            if self.mode is None and stamp - self.start >= 1:
+                self.mode = "strong" if strength >= 1000 else "weak"
+            self.usable = self.high > max(1e-5, 6 * self.low) and strength > 12
+            # Eight seconds of keyed carrier evidence prevents a brief noise
+            # peak from selecting the wider, faster detector. The 80 ms path
+            # remains available for signals needing more noise averaging.
+            if len(self.quality) == self.quality.maxlen:
+                self.short = float(np.percentile(self.quality, 90)) > 500
+        down = getattr(self, "usable", False) and envelope > self.low + 0.35 * (
+            self.high - self.low
+        )
+        if self.short:
+            # Center both windows at the same audio time: changing bandwidth
+            # must not introduce a 30 ms jump in the measured key edges.
+            middle = samples[360:600]
+            fast = float(abs(np.dot(middle, self.short_oscillator)) / len(middle))
+            self.short_peak = max(fast, self.short_peak * 0.9999)
+            down = getattr(self, "usable", False) and fast > 0.45 * self.short_peak
+        self.timing.feed(bool(down), stamp)
+        return bool(down)
+
+
 class Core:
     """20 ms spectral windows and 5 ms key timing; mono signed 16-bit PCM."""
 
@@ -326,14 +424,24 @@ class Core:
         self.floor = None
         self.floor_tick = 0
         self.timing = Timing(text, offset)
+        self.narrow = NarrowTone(text, offset)
+        self.waveform = np.zeros(960, dtype=np.float32)
+        self.waveforms = deque(maxlen=24)
+
+    @property
+    def active_timing(self):
+        if self.narrow.mode == "strong":
+            return self.narrow.fast.timing
+        return self.narrow.timing if self.narrow.mode == "weak" else self.timing
 
     def measures(self, power, center):
         carrier = float(power[center - 1 : center + 2].sum())
         neighbors = np.concatenate(
             (power[max(1, center - 8) : center - 2], power[center + 3 : center + 9])
         )
+        self.outer_noise = max(small_quantile(neighbors, 0.6), 1e-10)
         noise = max(
-            small_quantile(neighbors, 0.6),
+            self.outer_noise,
             small_quantile(power[max(1, center - 3) : center + 4], 0.5),
             1e-10,
         )
@@ -377,6 +485,17 @@ class Core:
             )
             if abs(target - self.pitch) <= 30 and coherent and in_selection:
                 self.pitch += 0.02 * (target - self.pitch)
+        waveform = (
+            self.waveform
+            if stamp >= self.clock - 0.001
+            else next((w for t, w in self.waveforms if abs(t - stamp) < 0.001), None)
+        )
+        if waveform is not None:
+            narrow_key = self.narrow.detect(
+                waveform, self.pitch, carrier / self.outer_noise, stamp
+            )
+            if self.narrow.mode is not None and narrow_key:
+                self.signal_at = stamp
         self.timing.feed(bool(keyed), stamp)
 
     def feed(self, pcm):
@@ -390,10 +509,13 @@ class Core:
         self.audio = np.concatenate((self.audio, samples))
         while len(self.audio) >= 240:
             frame = self.audio[:240]
+            self.waveform[:-60] = self.waveform[60:]
+            self.waveform[-60:] = frame[:60]
             self.audio = self.audio[60:]
             power = abs(np.fft.rfft((frame - frame.mean()) * self.window)) ** 2
             rms = float(np.sqrt(np.mean(frame * frame)))
             self.clock += 0.005
+            self.waveforms.append((self.clock, self.waveform.copy()))
             self.frames.append((power, rms, self.clock))
             if self.pitch is None or self.clock - self.signal_at > 2:
                 self.floor_tick += 1
@@ -432,16 +554,14 @@ class Core:
                         self.candidate_pitch = peak_hz
                         self.candidate_at = self.clock
                     if self.clock - self.candidate_at >= 0.035:
+                        previous = self.active_timing
                         self.pitch = float(self.candidate_pitch)
                         self.tone_profile.fill(0)
                         self.timing = Timing(
-                            (
-                                self.timing.text.rstrip() + "\n"
-                                if self.timing.text
-                                else ""
-                            ),
-                            offset=self.timing.offset,
+                            (previous.text.rstrip() + "\n" if previous.text else ""),
+                            offset=previous.offset,
                         )
+                        self.narrow = NarrowTone(self.timing.text, self.timing.offset)
                         # Confirmation delays the lock, but must not cut off its first mark.
                         for old_power, old_rms, stamp in self.frames:
                             if stamp >= self.candidate_at - 0.04:
@@ -458,18 +578,19 @@ class Core:
                 self.detect(power, rms, self.clock)
 
     def snapshot(self):
+        timing = self.active_timing
         return {
-            "text": self.timing.text,
-            "offset": self.timing.offset,
+            "text": timing.text,
+            "offset": timing.offset,
             "pitch": round(self.pitch) if self.pitch is not None else None,
-            "wpm": round(1.2 / self.timing.unit) if self.timing.learned else None,
-            "key": self.timing.down,
+            "wpm": round(1.2 / timing.unit) if timing.learned else None,
+            "key": timing.down,
             "status": (
                 "Listening for CW"
                 if self.clock - self.signal_at > 2
                 else (
                     "Decoding"
-                    if self.timing.learned
+                    if timing.learned
                     else (
                         "Learning speed"
                         if self.pitch is not None
@@ -550,7 +671,11 @@ class Decoder:
             if pcm is None:
                 core = Core(
                     self.rate,
-                    core.timing.text.rstrip() + "\n" if core.timing.text else "",
+                    (
+                        core.snapshot()["text"].rstrip() + "\n"
+                        if core.snapshot()["text"]
+                        else ""
+                    ),
                     offset=core.snapshot().get("offset", 0),
                     tone=self.tone,
                 )

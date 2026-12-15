@@ -95,6 +95,9 @@ class Civ:
         voice_enabled=False,
     ):
         self.profile = profile
+        from cwtx import Keyer
+
+        self.cw_keyer = Keyer(self)
         self.channel = channel
         self.address = address
         self.on_frequency = on_frequency
@@ -190,6 +193,9 @@ class Civ:
             self.on_state("tune_completed_at", None)
             self.protection.begin(tuning=True)
             self.on_state("tune_started", self.tune_started)
+        if command.startswith(b"\x17"):
+            self.channel.history.pop((self.channel.seq - 1) & 0xFFFF, None)
+            self.next_command = max(self.next_command, time.monotonic() + 0.03)
         self.seq = (self.seq + 1) & 0xFFFF
 
     def open_close(self, flag):
@@ -336,7 +342,12 @@ class Civ:
                 self.on_state("radio_waking", True)
                 return
         if self.tx_enabled:
-            if self.ptt_state or self.tuning_requested or self.tuner_state == 2:
+            if (
+                self.ptt_state
+                or self.tuning_requested
+                or self.tuner_state == 2
+                or self.cw_keyer.active
+            ):
                 self.protection.check()
             if self.protection.fault and (
                 not self.fault_applied
@@ -432,6 +443,8 @@ class Civ:
                 self.voice_restore_retry = now + 0.5
             target = self.take_tune()
             if target is not None and MIN_HZ <= target <= MAX_HZ:
+                if self.cw_keyer.active:
+                    self.cw_keyer.abort(now, "CW stopped: frequency change")
                 self.tune_target = target
                 self.tune_until = now + 3
                 self.retry_tune = now
@@ -472,6 +485,7 @@ class Civ:
                     or self.tuner_state == 2
                     or self.protection.fault
                     or self.clear_requested is not None
+                    or self.cw_keyer.active
                 ) and now >= self.meter_poll:
                     queries = (
                         b"\x15\x12",
@@ -580,7 +594,14 @@ class Civ:
                 else None
             )
             for action, value in self.take_commands():
-                if action == "clear_fault" and self.tx_enabled:
+                if action == "cw_send":
+                    try:
+                        self.cw_keyer.start(value, now)
+                    except (ValueError, KeyError, TypeError) as error:
+                        self.on_state("cw_status", str(error))
+                elif action == "cw_stop":
+                    self.cw_keyer.abort(now)
+                elif action == "clear_fault" and self.tx_enabled:
                     self.clear_requested = time.monotonic()
                     self.on_state("fault_clear_status", "Waiting for confirmed RX")
                     self.ptt(False)
@@ -595,6 +616,7 @@ class Civ:
                     self.on_state("power_ready", False)
                     self.power_applied = False
                 elif action in ("tuner_stop", "force_rx"):
+                    self.cw_keyer.abort(now)
                     self.cancel_tuner()
                     if action == "force_rx" or self.ptt_state or self.ptt_pending:
                         self.ptt(False)
@@ -614,6 +636,7 @@ class Civ:
                         urgent=True,
                     )
                 elif action == "mode" and value in (0, 1, 3, 5, 7):
+                    self.cw_keyer.abort(now, "CW stopped: mode change")
                     self.schedule(b"\x04", urgent=True)
                     self.schedule(
                         bytes((6, value, 2 if value in (3, 7) else 1)), urgent=True
@@ -630,11 +653,18 @@ class Civ:
                     and self.profile["tuner"]
                     and self.profile["transmit"]
                 ):
+                    if self.cw_keyer.active:
+                        self.cw_keyer.abort(
+                            now, "CW stopped: tune requested; retry after RX"
+                        )
+                        continue
                     if not self.tx_enabled or not self.protection.fault:
                         self.tuning_requested = self.tx_enabled
                         self.tune_started = None
                         self.protection.end()
                         self.schedule(b"\x1c\x01\x02", urgent=True)
+            if self.tune_target is not None and self.cw_keyer.active:
+                self.tune_until = now + 3
             if self.tune_target is not None and now >= self.tune_until:
                 self.tune_target = None
             if (
@@ -665,6 +695,8 @@ class Civ:
                 ):
                     self.schedule(bytes((0x27, setting)), urgent=self.tx_enabled)
                 self.next_scope = now + 2
+        if now >= self.next_command:
+            self.cw_keyer.tick(now)
         if now < self.next_command:
             return
         if self.ptt_wanted is not None:
@@ -722,6 +754,7 @@ class Civ:
                     or self.ptt_pending
                     or self.tuning_requested
                     or self.tuner_state == 2
+                    or self.cw_keyer.active
                 )
             )
         ):
@@ -795,6 +828,31 @@ class Civ:
             ):
                 self.open = True
                 self.last_control = time.monotonic()
+            stamp = time.monotonic()
+            observed = {
+                "speed": b"\x14\x0c",
+                "breakin": b"\x16\x47",
+                "power": b"\x14\x0a",
+                "ptt": b"\x1c\x00",
+                **self.tx_controls,
+            }
+            for name, prefix in observed.items():
+                if command.startswith(prefix) and len(command) == len(prefix) + (
+                    2 if name in ("speed", "power") else 1
+                ):
+                    try:
+                        value = (
+                            int(command[len(prefix) :].hex())
+                            if name in ("speed", "power")
+                            else command[-1]
+                        )
+                        self.cw_keyer.observe(name, value, stamp)
+                    except ValueError:
+                        pass
+            if len(command) in (6, 7) and command[0] in (0, 3, 5):
+                self.cw_keyer.observe("frequency", decode_frequency(command[1:]), stamp)
+            elif len(command) in (2, 3) and command[0] in (1, 4):
+                self.cw_keyer.observe("mode", command[1], stamp)
             for name, prefix in self.tx_controls.items():
                 if command.startswith(prefix) and len(command) == len(prefix) + 1:
                     self.controls[name] = command[-1]
@@ -866,6 +924,7 @@ class Civ:
                     not self.ptt_state
                     and not self.ptt_pending
                     and not self.tuning_requested
+                    and not self.cw_keyer.active
                     and self.tuner_state != 2
                 ):
                     self.protection.end()
@@ -928,6 +987,10 @@ class Civ:
                         self.changed_scope.add(setting)
 
     def close(self):
+        if self.cw_keyer.active:
+            self.send(b"\x17\xff")
+            self.send(b"\x16\x47\x00")
+            self.cw_keyer.abort(time.monotonic(), "CW stopped: disconnect")
         commands = []
         if (
             self.tx_enabled
@@ -988,6 +1051,27 @@ class Civ:
                     commands.append(b"\x1a\x06" + self.original_data)
                 for name, value in self.original_controls.items():
                     commands.append(self.tx_controls[name] + bytes((value,)))
+        if (
+            self.cw_keyer.changed
+            and not self.ptt_state
+            and not self.ptt_pending
+            and time.monotonic() >= self.cw_keyer.chunk_until + 1
+        ):
+            for name, prefix in (
+                ("speed", b"\x14\x0c"),
+                ("breakin", b"\x16\x47"),
+                ("power", b"\x14\x0a"),
+            ):
+                if name in self.cw_keyer.original:
+                    value = self.cw_keyer.original[name]
+                    commands.append(
+                        prefix
+                        + (
+                            bytes((value,))
+                            if name == "breakin"
+                            else bytes.fromhex(f"{value:04d}")
+                        )
+                    )
         for setting in (0x11, 0x10):
             if setting in self.changed_scope:
                 commands.append(bytes((0x27, setting, self.scope_settings[setting])))

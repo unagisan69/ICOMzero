@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.24.3 — 2026-12-13
+
+- Decode confirmed strong CW carriers with a short coherent envelope instead of repeatedly gating their marks against broad FFT concentration/noise bins. Preserve faded coherent marks, correct filter edge bias for closely spaced hand-keying, and retain the selected transcript during reacquisition. This recovers repeated CQ/callsign sequences in a private receive capture consistent with an independent offline decoder. Add generated nearby-carrier regression cases; keep existing weak-signal and noise-tail checks.
+
+## 0.24.2 — 2026-12-12
+
+- Preserve CW dot/gap edges on sustained clearer carriers with a 20 ms matched-tone path, aligned to the existing 80 ms detector delay. Keep longer averaging for weaker signals and require eight seconds of carrier evidence before widening detection. Compare private live captures against an independent offline decoder; add generated improving-channel and receiver-noise-tail coverage. Live accuracy remains under evaluation.
+
+## 0.24.1 — 2026-12-12
+
+- Add an adaptive narrow matched-tone envelope for confirmed weaker CW carriers while retaining the existing fast detector for strong signals. Keep noise/contrast checks, recover acquisition lookback, and preserve the displayed weak-signal transcript across packet-gap resynchronization. Validate against two private live receive captures and deterministic filtered-noise fixtures without language or callsign substitutions.
+
+## 0.24.0 — 2026-12-12
+
+- Add a dedicated CW sidebar tab on uConsole and CW activity on Cardputer. Radio CW selection opens the workspace; share the existing radio session without reconnecting between Radio/CW. Keep decoder history and audible reception, with CW-segment waterfall cropping without a spectrum trace and closer default zoom.
+- Add single-shot CQ and typed-text transmission through the IC-7300MK2 internal CI-V keyer, with 10–40 WPM and 1–100 W controls. Require fresh native CW/RX, speed, power, break-in and split/RIT/XIT readbacks before sending. Use short bounded text chunks excluded from packet replay; stop on faults, tuning, mode changes and disconnect. Other radio models remain CW receive-only until their text-keyer mapping is validated.
+
 ## 0.23.7 — 2026-12-12
 
 - Number onboard log entries persistently, including imported contacts, and add complete-log ADIF/CSV exports on both platforms. Desktop offers a save dialog; Cardputer saves private files under the app config exports directory. Export uses a consistent snapshot and atomic writes.

@@ -77,6 +77,16 @@ class SessionsTests(unittest.TestCase):
             decoder.activate.assert_not_called()
             book.close.assert_not_called()
 
+    def test_cw_reuses_radio_session_and_enables_decoder(self):
+        manager, rx, *_ = self.engine()
+        manager.rx, manager.mode = rx, "radio"
+        with patch.object(manager, "switch") as switch:
+            manager.select_view("cw")
+        switch.assert_not_called()
+        self.assertTrue(manager.cw_enabled)
+        self.assertEqual(manager.desired_view, "radio")
+        rx.stop_tx.assert_not_called()
+
     def test_only_radio_ft8_view_handoff_changes_session(self):
         manager, *_ = self.engine()
         manager.mode = "ft8"

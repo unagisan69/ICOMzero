@@ -53,6 +53,9 @@ class Sessions:
                 return
             self.set_digital_mode(self.desired_protocol)
             view = "ft8"
+        if view == "cw":
+            self.cw_enabled = True
+            view = "radio"
         if view == "radio":
             self.desired_view = view
         if (
@@ -185,6 +188,7 @@ class Sessions:
                 self.cw_enabled
                 and rx.busy()
                 and not rx.radio_state.get("ptt")
+                and not rx.radio_state.get("cw_active")
                 and rx.radio_state.get("tuner") != 2,
                 (rx.session_revision, rx.frequency, mode),
                 tone=self.cw_tone,
@@ -341,6 +345,8 @@ class Sessions:
 
     @property
     def armed(self):
+        if self.rx and self.rx.radio_state.get("cw_active"):
+            return True
         return bool(
             self.station
             and (
