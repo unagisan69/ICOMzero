@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.25.1 — 2026-12-13
+
+- Number the newest-first on-screen log from 1 on both devices, continuing across pages and restarting within searches. Preserve saved contact IDs and permanent export serials. Add an offline callsign-derived Country column and country details to both log interfaces, with horizontal scrolling for narrow desktop windows.
+
 ## 0.25.0 — 2026-12-13
 
 - Add a Map sidebar tab on uConsole, a Cardputer launcher activity, and an FT8/FT4 menu Map panel that leaves reception and automation running. Plot reported reception paths on an offline Natural Earth world map, with station selection, band/mode/time filters, distance and SNR details. View stations hearing you, local/reported reception, or recent onboard QSOs.

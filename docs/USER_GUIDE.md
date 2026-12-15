@@ -218,7 +218,9 @@ Protocol reference: [WSJT-X User Guide](https://wsjt.sourceforge.io/wsjtx-main_e
 
 ### Log numbering and export
 
-Each onboard contact has a permanent entry number, assigned when first stored. Numbers remain the same when searching, paging, or syncing existing contacts. Older imported contacts receive new numbers without renumbering existing entries.
+The on-screen log is newest first: **1 is the most recent QSO**, followed by 2, 3, and so on. Displayed positions continue across pages and restart within search results. They update as contacts are added. The **Country** column uses the bundled offline callsign-prefix database; open a contact for its full country/entity label. Unmapped calls show Unknown.
+
+Saved contact IDs and permanent export serials remain unchanged, preserving sync identity and existing export references.
 
 On uConsole, open **Log → Export…** and choose an `.adi` (ADIF) or `.csv` file. On Cardputer, open **Log → Tab → Export log** and choose ADIF or CSV; the result is saved under `~/.config/icomzero/exports/` (or `$XDG_CONFIG_HOME/icomzero/exports/`). The completion screen shows the path. Exports include the entire onboard log, independently of the current search/page, and do not include API credentials. ADIF includes the app entry number in `APP_ICOMZERO_NUMBER`; CSV includes a number column and UTC times. Export does not upload or change contacts.
 

@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 from contacts import MODES, manual_contact
-from countries import activation_cq, message_country, short_country
+from countries import activation_cq, country, message_country, short_country
 from desktop_session import Sessions
 from desktop_notifications import DesktopAlerts
 from ft8log import (
@@ -1280,19 +1280,52 @@ class DesktopApp:
         self.button(bar, "Sync log", self.sync_log).pack(side="right", padx=8)
         self.log_tree = self.table(
             frame,
-            ("number", "date", "call", "band", "mode", "freq", "sent", "received"),
+            (
+                "number",
+                "date",
+                "call",
+                "country",
+                "band",
+                "mode",
+                "freq",
+                "sent",
+                "received",
+            ),
             (
                 "#",
                 "UTC date / time",
                 "Callsign",
+                "Country",
                 "Band",
                 "Mode",
                 "MHz",
                 "Sent",
                 "Received",
             ),
-            (65, 195, 160, 70, 70, 95, 65, 75),
+            (50, 180, 125, 150, 60, 60, 90, 55, 85),
         )
+        self.style.configure(
+            "Log.Horizontal.TScrollbar",
+            background="#304b58",
+            troughcolor=PANEL,
+            bordercolor=PANEL,
+            lightcolor="#304b58",
+            darkcolor="#304b58",
+            arrowcolor=MUTED,
+        )
+        self.style.map(
+            "Log.Horizontal.TScrollbar",
+            background=[("active", "#42616b"), ("!active", "#304b58")],
+            arrowcolor=[("!active", MUTED)],
+        )
+        horizontal = ttk.Scrollbar(
+            frame,
+            orient="horizontal",
+            command=self.log_tree.xview,
+            style="Log.Horizontal.TScrollbar",
+        )
+        self.log_tree.configure(xscrollcommand=horizontal.set)
+        horizontal.pack(fill="x")
         self.log_tree.bind("<Return>", lambda _: self.show_contact())
         self.log_tree.bind("<Double-1>", lambda _: self.show_contact())
         bottom = ttk.Frame(frame)
@@ -1334,7 +1367,7 @@ class DesktopApp:
         selected = self.log_tree.selection()
         self.log_tree.delete(*self.log_tree.get_children())
         self.log_rows = {}
-        for q in rows:
+        for position, q in enumerate(rows, self.log_offset + 1):
             iid = q["id"]
             self.log_rows[iid] = q
             self.log_tree.insert(
@@ -1342,11 +1375,12 @@ class DesktopApp:
                 "end",
                 iid=iid,
                 values=(
-                    q["number"],
+                    position,
                     datetime.fromtimestamp(q["start"], timezone.utc).strftime(
                         "%Y-%m-%d %H:%M:%S"
                     ),
                     q["call"],
+                    short_country(country(q["call"])),
                     q["band"],
                     q.get("mode", "FT8"),
                     f"{q['dial']/1e6:g}" if q["dial"] else "—",
@@ -1407,6 +1441,7 @@ class DesktopApp:
                 ),
             ),
             ("Station", q["own_call"]),
+            ("Country", country(q["call"])),
             ("Band / mode", q["band"] + " / " + q.get("mode", "FT8")),
             ("Frequency", f"{q['dial']/1e6:g} MHz" if q["dial"] else "Not recorded"),
             ("Grid", q.get("grid", "")),

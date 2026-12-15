@@ -6,6 +6,7 @@ import textwrap
 from PIL import Image, ImageDraw
 
 from contacts import MODES, manual_contact
+from countries import country, short_country
 from ft8log import Logbook, load_settings, report_text
 from settings_ui import SettingsScreens, BG, CARD, TEXT, MUTED, ACCENT
 
@@ -32,8 +33,9 @@ def log_frame(display, rows, total, selected=0, offset=0, search="", status=""):
         f"Search: {search}" if search else (status or "Your contacts · newest first")
     )
     draw.text((12, 35), fit(draw, subtitle, tiny, 295), font=tiny, fill=MUTED)
+    draw.text((212, 47), "Country", font=tiny, fill=MUTED)
     for row, qso in enumerate(rows):
-        y = 51 + row * 24
+        y = 59 + row * 22
         active = row + offset == selected
         delta = row + offset - selected
         display.pointer_regions.append(
@@ -50,19 +52,24 @@ def log_frame(display, rows, total, selected=0, offset=0, search="", status=""):
         )
         draw.text(
             (15, y + 1),
-            f"#{qso.get('number', row + offset + 1)} {qso['call']}",
+            fit(draw, f"#{row + offset + 1} {qso['call']}", font, 187),
             font=font,
             fill=TEXT if active else ACCENT,
         )
-        label = f"{qso['band']}  {qso.get('mode','FT8')}"
-        draw.text((304, y + 1), label, anchor="ra", font=tiny, fill=MUTED)
+        draw.text(
+            (212, y + 1),
+            fit(draw, short_country(country(qso["call"])), tiny, 92),
+            font=tiny,
+            fill=TEXT if active else MUTED,
+        )
         date = datetime.fromtimestamp(qso["start"], timezone.utc).strftime(
-            "%Y-%m-%d %H:%M UTC"
+            "%m/%d %H:%MZ"
         )
         draw.text((15, y + 12), date, font=tiny, fill=MUTED)
         draw.text(
             (304, y + 12),
-            (f"{qso['dial']/1e6:g} MHz" if qso["dial"] else "— MHz"),
+            f"{qso['band']} · {qso.get('mode','FT8')} · "
+            + (f"{qso['dial']/1e6:g} MHz" if qso["dial"] else "— MHz"),
             anchor="ra",
             font=tiny,
             fill=MUTED,
@@ -215,23 +222,24 @@ class LogScreens(SettingsScreens):
             )
             draw.rounded_rectangle((8, 53, 312, 148), 8, fill=CARD)
             for y, label in (
-                (58, date),
-                (76, f"{qso['own_call']} → {qso['call']}"),
+                (56, date),
+                (72, f"{qso['own_call']} → {qso['call']}"),
+                (88, "Country: " + country(qso["call"])),
                 (
-                    94,
+                    104,
                     f"Sent {report_text(qso.get('sent')) or '—'}   Rcvd {report_text(qso.get('received')) or '—'}   {qso.get('grid','')}",
                 ),
                 (
-                    112,
+                    120,
                     " · ".join(
                         f"{name.upper()} {state}" for name, state in states.items()
                     )
                     or "Onboard only",
                 ),
             ):
-                self.text(draw, (15, y), label, MUTED if y == 112 else TEXT)
+                self.text(draw, (15, y), label, MUTED if y == 120 else TEXT)
             if qso.get("comment"):
-                self.text(draw, (15, 131), qso["comment"].replace("\n", " "), MUTED)
+                self.text(draw, (15, 136), qso["comment"].replace("\n", " "), MUTED)
             self.display.present(image)
             for key, pressed in self.events(self.keyboard):
                 if pressed == 1 and key in (1, 15, 28):
