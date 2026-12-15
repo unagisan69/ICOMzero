@@ -16,6 +16,7 @@ from profiles import ProfileStore
 
 LEASE_SECONDS = 1.0
 MAX_TX_SECONDS = 180
+CARDPUTER_SOURCE = "alsa_input.platform-sound.stereo-fallback"
 
 
 def physical_key_held(fd, code):
@@ -90,6 +91,10 @@ def capture_device(platform=None, selected=None):
         if devices:
             return next((d.device for d in devices if d.usb), devices[0].device)
     elif devices:
+        # The stock PipeWire session owns the ES8389. Never capture its
+        # speaker monitor or choose an attached USB dongle ahead of it.
+        if any("es8389" in d.label.lower() for d in devices):
+            return "pulse"
         return devices[0].numeric
     raise ValueError(
         "Connect or select a microphone before using PTT"
@@ -99,8 +104,9 @@ def capture_device(platform=None, selected=None):
 
 
 class Microphone:
-    def __init__(self, rate):
+    def __init__(self, rate, frame_ms=10):
         self.rate = rate
+        self.frame_ms = frame_ms
         self.frames = deque(maxlen=24)
         self.lock = threading.Lock()
         self.error = ""
@@ -114,6 +120,9 @@ class Microphone:
             device = capture_device()
             if self.stopped.is_set():
                 return
+            env = None
+            if device == "pulse":
+                env = {**os.environ, "PULSE_SOURCE": CARDPUTER_SOURCE}
             self.process = subprocess.Popen(
                 [
                     "arecord",
@@ -131,12 +140,13 @@ class Microphone:
                     "--period-time=10000",
                     "--buffer-time=100000",
                 ],
+                env=env,
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
                 bufsize=0,
             )
-            size = self.rate // 100 * 2
+            size = self.rate * self.frame_ms // 1000 * 2
             pending = bytearray()
             settled_at = time.monotonic() + 0.25
             while not self.stopped.is_set():
@@ -201,6 +211,7 @@ class Control:
         self.state = "idle"
         self.status = "Hold P to talk"
         self.level = 50
+        self.pause_playback = lambda: True
 
     def press(self, now=None):
         with self.lock:
@@ -247,8 +258,9 @@ class Pacer:
         fault,
         publish=lambda *_: None,
         rate=48000,
-        microphone=Microphone,
+        microphone=None,
         drain_seconds=0.15,
+        frame_ms=10,
     ):
         self.control, self.prepare, self.restore = control, prepare, restore
         self.ptt, self.packet, self.ready, self.keyed = ptt, packet, ready, keyed
@@ -258,7 +270,9 @@ class Pacer:
             eligible,
         )
         self.protection, self.fault, self.publish = protection, fault, publish
-        self.rate, self.microphone = rate, microphone
+        self.rate = rate
+        self.period = frame_ms / 1000
+        self.microphone = microphone or (lambda rate: Microphone(rate, frame_ms))
         self.drain_seconds = drain_seconds
         self.drain_until = None
         self.capture = None
@@ -277,6 +291,10 @@ class Pacer:
         samples = array("h", (int(v * level / 100) for v in samples))
         self.packet(samples.tobytes())
         self.last_audio = now
+
+    def advance_audio(self, now):
+        # Recover from a late scheduler tick without bursting queued frames.
+        self.next_audio = max(self.next_audio + self.period, now + self.period / 2)
 
     def finish(self, now, reason=""):
         self.control.release()
@@ -307,7 +325,7 @@ class Pacer:
                     self.drain_until = now + self.drain_seconds
                 else:
                     self.emit(pcm, now)
-                    self.next_audio += 0.01
+                    self.advance_audio(now)
             return
         if self.phase == "stopping":
             if self.off_confirmed() and self.restored():
@@ -332,6 +350,15 @@ class Pacer:
             if not self.eligible():
                 self.control.release()
                 self.status("idle", "Voice PTT requires a connected voice mode")
+                return
+            self.since = now
+            self.status("pausing", "Pausing receive audio")
+        if self.phase == "pausing":
+            if not held or now - self.since > 1:
+                self.control.release()
+                self.status("idle", "Audio output busy" if held else "Hold P to talk")
+                return
+            if not self.control.pause_playback():
                 return
             self.capture = self.microphone(self.rate)
             self.since = now
@@ -382,14 +409,14 @@ class Pacer:
             if reason or not self.keyed() or now - self.since > MAX_TX_SECONDS:
                 self.finish(now, reason or "Voice transmission stopped")
                 return
-            if now - self.last_audio > 0.15 or now - self.next_audio > 0.04:
+            if now - self.last_audio > 0.15 or now - self.next_audio > max(0.04, 3 * self.period):
                 self.finish(now, "Microphone stream stalled")
                 return
             if now >= self.next_audio:
                 pcm = self.capture.take(now)
                 if pcm is not None:
                     self.emit(pcm, now)
-                self.next_audio += 0.01
+                self.advance_audio(now)
 
     def close(self):
         self.control.release()

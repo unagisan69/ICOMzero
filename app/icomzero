@@ -186,6 +186,25 @@ class Receiver:
                 env=playback_env(),
             )
 
+        def pause_playback():
+            # Called on the transport thread before opening the Cardputer mic.
+            # Poll on subsequent ticks so an exiting aplay cannot block CI-V.
+            nonlocal player, startup_deadline, last_start
+            if player is None:
+                return True
+            if not player.stdin.closed:
+                player.terminate()
+                player.stdin.close()
+                startup_deadline = None
+                last_start = 0
+            if player.poll() is None:
+                return False
+            player = None
+            return True
+
+        if self.voice_enabled and runtime_target() == "cardputer":
+            self.voice.pause_playback = pause_playback
+
         try:
             def play(pcm):
                 nonlocal player, last_start, startup_deadline, failures, ever_ready, recovery_deadline
@@ -205,6 +224,11 @@ class Receiver:
                 if player is not None and player.poll() is not None:
                     player.stdin.close()
                     player = None
+                if player is not None and player.stdin.closed:
+                    # The key may be released while the old player is exiting.
+                    if now >= startup_deadline:
+                        raise RadioError("Audio output unavailable")
+                    return
                 if player is None:
                     if now >= startup_deadline:
                         raise RadioError("Audio output unavailable")
@@ -297,6 +321,7 @@ class Receiver:
             self.stop_tx()
             self.update(reason)
         finally:
+            self.voice.pause_playback = lambda: True
             if player is not None:
                 player.stdin.close()
                 try:

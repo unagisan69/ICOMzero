@@ -265,6 +265,49 @@ class InterfaceRecovery(unittest.TestCase):
         receiver.frequency_changed(7_091_000)
         self.assertIsNone(receiver.target)
 
+    def test_cardputer_pauses_player_and_reopens_after_voice(self):
+        module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "app/icomzero"))
+        players = []
+
+        class Player:
+            def __init__(self, *args, **kwargs):
+                players.append(self)
+                self.stdin = open(os.devnull, "wb")
+                self.exited = self.terminated = False
+
+            def poll(self):
+                return 0 if self.exited else None
+
+            def terminate(self):
+                self.terminated = True
+
+            def wait(self, timeout=None):
+                return 0
+
+        def listen(*args, **kwargs):
+            play, voice = args[6], kwargs["voice_control"]
+            play(bytes(960))
+            voice.press()
+            self.assertFalse(voice.pause_playback())
+            self.assertTrue(players[0].terminated and players[0].stdin.closed)
+            players[0].exited = True
+            self.assertTrue(voice.pause_playback())
+            play(bytes(960))
+            self.assertEqual(len(players), 1)
+            voice.release()
+            play(bytes(960))
+            args[4].set()
+
+        with patch.dict(module["Receiver"].run.__globals__, {
+            "listen": listen, "runtime_target": lambda: "cardputer",
+        }), patch("subprocess.Popen", Player):
+            receiver = module["Receiver"]()
+            receiver.voice_enabled = True
+            receiver.run(("192.0.2.1", 50001, "user", "password"))
+        self.assertEqual(receiver.status, "Disconnected")
+        self.assertEqual(len(players), 2)
+        self.assertEqual(receiver.written, 1920)
+
     def test_transient_session_failure_reconnects_on_one_start(self):
         module = runpy.run_path(str(Path(__file__).resolve().parents[1] / "app/icomzero"))
         attempts, statuses, captured = [], [], []

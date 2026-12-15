@@ -18,7 +18,7 @@ Check your architecture with `dpkg --print-architecture`. Download the matching 
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-sudo apt install "./icomzero-desktop_0.28.1-1_$(dpkg --print-architecture).deb"
+sudo apt install "./icomzero-desktop_0.28.2-1_$(dpkg --print-architecture).deb"
 ```
 
 Use the **desktop** package on graphical Linux systems. `icomzero_VERSION-1_arm64.deb` is the Cardputer build; the variants have the same Debian package name and are alternatives, not separate apps installed together.

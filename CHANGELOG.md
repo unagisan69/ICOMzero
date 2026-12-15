@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.2 — 2026-12-15
+
+- Follow up on [@askachao2026’s IC-705 report](https://github.com/CardputerZero/cardputerzero.github.io/discussions/51#discussioncomment-20413592). Pause Cardputer playback before opening the ES8389 input through PipeWire, then resume reception after voice. Pace Icom voice in 20 ms frames with bounded buffering and tail drain. Expand the Chinese remote-access guide.
+
 ## 0.28.1 — 2026-12-15
 
 - Retry a failed or empty clock query once before interrupting FT8 or FT4. Persistent verification errors identify the failing check. The 250 ms limit and immediate stops for reported clock faults are unchanged.

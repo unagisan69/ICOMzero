@@ -3,6 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+from radio import send_voice_frame
 from voice import Control, Pacer, Microphone, capture_device, physical_key_held
 from meters import Protection
 from models import DEFAULT_PROFILE
@@ -26,7 +27,7 @@ class Mic:
 
 
 class VoiceSession(unittest.TestCase):
-    def make(self):
+    def make(self, frame_ms=10):
         self.control = Control()
         self.mic = Mic()
         self.state = SimpleNamespace(
@@ -49,6 +50,7 @@ class VoiceSession(unittest.TestCase):
             lambda: self.state.fault,
             self.fault,
             microphone=lambda _: self.mic,
+            frame_ms=frame_ms,
         )
         return self.pacer
 
@@ -61,6 +63,55 @@ class VoiceSession(unittest.TestCase):
         self.state.keyed, self.state.off = True, False
         p.tick(0.02)
         return p
+
+    def test_player_must_exit_before_microphone_starts(self):
+        p = self.make()
+        p.microphone = Mock(return_value=self.mic)
+        self.control.pause_playback = Mock(side_effect=[False, True])
+        self.control.press(0)
+        p.tick(0)
+        p.microphone.assert_not_called()
+        self.ptt.assert_not_called()
+        p.tick(0.01)
+        p.microphone.assert_called_once_with(48000)
+
+    def test_cancel_while_player_exits_never_opens_capture(self):
+        p = self.make()
+        self.control.pause_playback = Mock(return_value=False)
+        p.microphone = Mock()
+        self.control.press(0)
+        p.tick(0)
+        self.control.cancel()
+        p.tick(0.01)
+        self.assertEqual(p.phase, "idle")
+        p.microphone.assert_not_called()
+        self.ptt.assert_not_called()
+
+    def test_icom_voice_pacing_jitter_and_tail(self):
+        p = self.make(frame_ms=20)
+        pcm = struct.pack("<h", 1000) * 960
+        self.mic.take = Mock(side_effect=[pcm, pcm, pcm, None])
+        p.packet = lambda frame: send_voice_frame(self.packet, frame)
+        self.state.ready = self.state.keyed = True
+        self.control.press(0)
+        p.tick(0)
+        parts = [c.args[0] for c in self.packet.call_args_list]
+        self.assertEqual(list(map(len, parts)), [1364, 556])
+        self.assertEqual(b"".join(parts), struct.pack("<h", 500) * 960)
+        p.tick(0.015)
+        self.assertEqual(self.packet.call_count, 2)
+        p.tick(0.070)  # 50 ms late, within the Icom jitter allowance
+        p.tick(0.071)
+        self.assertEqual(self.packet.call_count, 4)
+        self.control.release()
+        p.tick(0.072)
+        p.tick(0.085)
+        self.assertEqual(self.packet.call_count, 6)
+        p.tick(0.11)
+        self.assertEqual(p.phase, "draining")
+        p.tick(0.27)
+        self.ptt.assert_called_with(False)
+        self.assertEqual(p.phase, "stopping")
 
     def test_microphone_and_settings_and_ptt_each_gate_audio(self):
         p = self.make()
@@ -250,6 +301,27 @@ class DevicesAndProtection(unittest.TestCase):
         self.assertIn("--period-time=10000", spawn.call_args.args[0])
         self.assertIn("--buffer-time=100000", spawn.call_args.args[0])
         self.assertEqual(spawn.call_args.kwargs["bufsize"], 0)
+
+    def test_es8389_uses_named_pipewire_input_and_20ms_frames(self):
+        listing = SimpleNamespace(returncode=0, stdout=(
+            "card 0: USB [USB audio], device 0: Capture\n"
+            "card 1: ES8389Audio [ES8389-Audio], device 0: ES8389 HiFi\n"
+        ))
+        process = Mock()
+        process.stdout.read.side_effect = [bytes(960), bytes(960), b""]
+        process.poll.return_value = 0
+        with patch("voice.target", return_value="cardputer"), patch(
+            "voice.subprocess.run", return_value=listing
+        ), patch("voice.threading.Thread.start"), patch(
+            "voice.subprocess.Popen", return_value=process
+        ) as spawn, patch("voice.time.monotonic", side_effect=[0, 1, 1]):
+            self.assertEqual(capture_device("desktop", ""), "plughw:CARD=USB,DEV=0")
+            mic = Microphone(48000, frame_ms=20)
+            mic.run()
+        self.assertEqual(spawn.call_args.args[0][3], "pulse")
+        self.assertEqual(spawn.call_args.kwargs["env"]["PULSE_SOURCE"],
+                         "alsa_input.platform-sound.stereo-fallback")
+        self.assertEqual([len(frame) for _, frame in mic.frames], [1920])
 
     def test_desktop_prefers_usb_but_accepts_internal_hardware(self):
         result = SimpleNamespace(

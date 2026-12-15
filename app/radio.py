@@ -34,6 +34,12 @@ PASSCODE = bytes.fromhex(
 )
 
 
+def send_voice_frame(send_pcm, frame):
+    """Send 20 ms of Icom 48 kHz mono S16 audio as two tracked packets."""
+    for start in range(0, len(frame), 1364):
+        send_pcm(frame[start:start + 1364])
+
+
 class RadioError(Exception):
     pass
 
@@ -725,7 +731,7 @@ def listen(
                                                 civ.prepare_voice,
                                                 civ.release_voice,
                                                 civ.ptt,
-                                                send_pcm,
+                                                lambda frame: send_voice_frame(send_pcm, frame),
                                                 lambda: civ.tx_ready(civ.frequency),
                                                 lambda: civ.ptt_state
                                                 and not civ.ptt_pending,
@@ -737,6 +743,8 @@ def listen(
                                                 civ.protection.trip,
                                                 on_state,
                                                 rate=stream_rate,
+                                                frame_ms=20,
+                                                drain_seconds=VOICE_TX_BUFFER_MS / 1000 + 0.02,
                                             )
                                         else:
                                             pacer = Pacer(
