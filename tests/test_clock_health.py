@@ -49,6 +49,25 @@ class ChronyClock(unittest.TestCase):
         ):
             self.assertFalse(chrony_health(report(**change), now=1010)[0], change)
 
+    def test_delayed_reference_is_allowed_only_with_bounded_error(self):
+        # A 64 s last update interval must not expire a disciplined clock at 192 s.
+        ok, status = chrony_health(report(interval="64"), now=1300)
+        self.assertTrue(ok, status)
+        self.assertIn("holdover", status)
+        self.assertFalse(chrony_health(report(interval="64", skew="1000"), now=1300)[0])
+        self.assertFalse(
+            chrony_health(report(interval="64", dispersion=".3"), now=1300)[0]
+        )
+
+    def test_slow_normal_poll_does_not_hit_old_fifteen_minute_cap(self):
+        self.assertTrue(chrony_health(report(interval="1024"), now=2100)[0])
+        self.assertFalse(chrony_health(report(interval="1024"), now=4601)[0])
+
+    def test_holdover_has_a_hard_deadline_even_with_small_reported_error(self):
+        self.assertTrue(chrony_health(report(interval="32", skew="0"), now=1899)[0])
+        self.assertFalse(chrony_health(report(interval="32", skew="0"), now=1901)[0])
+        self.assertFalse(chrony_health(report(stamp="1100"), now=1000)[0])
+
     def test_invalid_tracking_is_rejected(self):
         for data in ("", "bad", report(correction="nan"), report(stamp="inf")):
             with self.assertRaises(ValueError):

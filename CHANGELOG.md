@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.27.2 — 2026-12-14
+
+- Avoid false clock-reference expiry from chrony’s historical update interval. Allow bounded holdover up to 15 minutes, or up to one hour for slower update intervals, only while synchronized to an external source and the conservative correction/delay/dispersion/drift bound stays within 250 ms. Retain clock-jump, invalid-source, uncertainty, future-reference and hard-age guards. Show holdover age/error in status and record periodic clock blocks in private diagnostics.
+
 ## 0.27.1 — 2026-12-14
 
 - Prefer the shared Cardputer keyboard by stable by-path symlink, falling back to the original internal keyboard if unavailable. Avoid hard-coded event numbers and input grabs; keep key events and held-PTT checks on the same selected descriptor. Addresses the community-reported conflict with cardputer-remote.

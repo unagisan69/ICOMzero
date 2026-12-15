@@ -66,8 +66,12 @@ def chrony_health(report, now=None):
     ):
         return False, "Clock not synchronized"
     age = (time.time() if now is None else now) - stamp
-    if not -5 <= age <= max(180, min(900, interval * 3)):
-        return False, "Clock reference stale; TX blocked"
+    # Update interval describes the last two updates, not a promised deadline.
+    # Chrony may retain a good reference through delayed/rejected NTP samples.
+    # Allow bounded holdover only while its error bound remains suitable for TX.
+    max_age = max(900, min(3600, interval * 4))
+    if not -5 <= age <= max_age:
+        return False, f"Clock reference stale ({age:.0f}s); TX blocked"
     # Include network uncertainty and drift since the last accepted sample.
     uncertainty = (
         abs(correction)
@@ -79,6 +83,8 @@ def chrony_health(report, now=None):
         return False, f"Clock correction {correction*1000:+.0f}ms; TX blocked"
     if uncertainty > 0.250:
         return False, f"Clock uncertainty {uncertainty*1000:.0f}ms; TX blocked"
+    if age > max(180, interval * 3):
+        return True, f"Clock holdover ({age:.0f}s; ±{uncertainty*1000:.0f}ms)"
     return True, f"Clock synced ({correction*1000:+.1f}ms)"
 
 
@@ -400,6 +406,7 @@ class Station:
                 self.clock_ok, self.clock_status = clock_health()
                 clock_at = time.monotonic() + 15
                 if not self.clock_ok and self.sequence.enabled:
+                    record_fault(self.receiver, self.clock_status, event="clock_block")
                     self.receiver.stop_tx()
                     self.sequence.stop(self.clock_status)
             if (
