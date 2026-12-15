@@ -29,6 +29,13 @@ DEFAULTS = {
     "cq_period": "Even",
     "qso_beep": True,
     "hide_worked": False,
+    "show_all_decodes": False,
+    "auto_indefinite": False,
+    "auto_cq_count": "2",
+    "auto_target_count": "5",
+    "auto_target_attempts": "2",
+    "auto_exchange_attempts": "4",
+    "hunt_attempts": "3",
     "wavelog_url": "",
     "wavelog_key": "",
     "wavelog_station": "",
@@ -46,7 +53,31 @@ def load_settings():
         return dict(DEFAULTS)
 
 
+DIGITAL_LIMITS = {
+    "auto_cq_count": ("CQ calls per round", 1, 20),
+    "auto_target_count": ("CQ targets per round", 0, 20),
+    "auto_target_attempts": ("Calls per CQ target", 1, 10),
+    "auto_exchange_attempts": ("Exchange attempts per stage", 1, 10),
+    "hunt_attempts": ("POTA Hunt attempts per stage", 1, 10),
+}
+
+
+def validate_digital(settings):
+    for key in ("hide_worked", "show_all_decodes", "auto_indefinite"):
+        if type(settings.get(key, DEFAULTS[key])) is not bool:
+            raise ValueError("Digital switches must be on or off")
+    for key, (label, low, high) in DIGITAL_LIMITS.items():
+        value = settings.get(key, DEFAULTS[key])
+        if (
+            isinstance(value, bool)
+            or not re.fullmatch(r"[0-9]+", str(value))
+            or not low <= int(value) <= high
+        ):
+            raise ValueError(f"{label} must be {low}–{high}")
+
+
 def validate_station(settings):
+    validate_digital(settings)
     if not re.fullmatch(
         r"[A-Z0-9]{1,4}[0-9][A-Z0-9]{1,4}(?:/[A-Z0-9]{1,4})?", settings["callsign"]
     ):
@@ -94,7 +125,7 @@ def request(url, data, form=False):
                 "application/x-www-form-urlencoded" if form else "application/json"
             ),
             "Accept": "application/json",
-            "User-Agent": "ICOMzero/0.26.1",
+            "User-Agent": "ICOMzero/0.27.0",
         },
     )
     with urllib.request.urlopen(req, timeout=10) as response:

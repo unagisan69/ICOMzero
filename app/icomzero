@@ -1414,8 +1414,15 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
             ("TX power W", "tx_power_w"),
             ("CQ period", "cq_period"),
             ("QSO beep", "qso_beep"),
-            ("Hide previous contacts", "hide_worked"),
+            ("Hide worked band/mode", "hide_worked"),
             ("Sync Log", "sync_log"),
+            ("Show all decodes", "show_all_decodes"),
+            ("Auto CQ indefinitely", "auto_indefinite"),
+            ("CQs per round", "auto_cq_count"),
+            ("CQ targets per round", "auto_target_count"),
+            ("Calls per CQ target", "auto_target_attempts"),
+            ("Exchange attempts", "auto_exchange_attempts"),
+            ("Hunt attempts", "hunt_attempts"),
         ],
         "wavelog": [
             ("API URL", "wavelog_url"),
@@ -1582,7 +1589,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                 map_reports.add_decodes(messages, dial, mode)
             current_band = next((name for name, hz in bands if hz == dial), "")
             worked = logbook.worked_calls(current_band, settings) if settings.get("hide_worked") else ()
-            history.update(messages, settings["callsign"], worked, getattr(station, "current_partner", ""))
+            history.update(messages, settings["callsign"], worked, getattr(station, "current_partner", ""), show_all=settings.get("show_all_decodes", False))
             if (
                 held is not None
                 and now >= next_repeat
@@ -1685,7 +1692,8 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                                 key
                             ]
                             if isinstance(value, bool):
-                                value = "On" if value else "Off"
+                                items.append(label)
+                                continue
                             elif key.endswith("_key"):
                                 value = "•" * min(16, len(str(value))) or "(not set)"
                             else:
@@ -1719,6 +1727,13 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                             font=display.fonts["small"],
                             fill=GREEN if index == choice else WHITE,
                         )
+                        if panel in fields and index < len(fields[panel]):
+                            toggle_key = fields[panel][index][1]
+                            toggle_value = settings.get(toggle_key)
+                            if isinstance(toggle_value, bool):
+                                draw.rounded_rectangle((272,y+2,307,y+14),6,fill=GREEN if toggle_value else "#40515b")
+                                x = 295 if toggle_value else 274
+                                draw.ellipse((x,y+3,x+10,y+13),fill=BG if toggle_value else WHITE)
                     bottom = (
                         station.status
                         if panel == "menu"
@@ -1933,7 +1948,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                                 else:
                                     station.action("auto_cq", dial=dial)
                                     history.follow_bottom()
-                                    notify("Auto CQ: 2 CQs, then up to 5 targets")
+                                    notify("Auto CQ: repeating rounds" if settings.get("auto_indefinite") else "Auto CQ started")
                                 panel = None
                             elif action == "Auto CQ POTA":
                                 if getattr(station, "auto_active", False) and getattr(station, "automation_label", "AUTO") == "CQ POTA":
@@ -1951,7 +1966,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                                 else:
                                     station.action("pota_hunt", dial=dial)
                                     history.follow_bottom()
-                                    notify("Hunt: POTA / SOTA priority, all CQs")
+                                    notify("Hunt: monitoring POTA / SOTA CQs")
                                 panel = None
                             elif action == "Settings":
                                 stop_tx()

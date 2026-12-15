@@ -287,7 +287,11 @@ class Sessions:
             if isinstance(self.station.saved_qso, dict):
                 self.history.retain_contact(self.station.saved_qso["call"], messages)
         self.history.update(
-            messages, settings["callsign"], worked, self.station.current_partner
+            messages,
+            settings["callsign"],
+            worked,
+            self.station.current_partner,
+            show_all=settings.get("show_all_decodes", False),
         )
 
     def bands(self):

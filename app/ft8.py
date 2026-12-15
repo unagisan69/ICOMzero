@@ -87,9 +87,10 @@ class History:
         )
         self.fingerprint = None
 
-    def update(self, messages, callsign, worked=(), partner=""):
+    def update(self, messages, callsign, worked=(), partner="", show_all=False):
         fingerprint = (
             callsign,
+            show_all,
             len(messages),
             messages[0].key if messages else None,
             messages[-1].key if messages else None,
@@ -106,7 +107,12 @@ class History:
             [
                 m
                 for m in messages
-                if (m.local_tx or m.text.startswith("CQ ") or m.involves(callsign))
+                if (
+                    show_all
+                    or m.local_tx
+                    or m.text.startswith("CQ ")
+                    or m.involves(callsign)
+                )
                 and (
                     m.local_tx
                     or m.involves(callsign)
