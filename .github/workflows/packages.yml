@@ -1,0 +1,86 @@
+name: ICOMzero 0.28.1 packages
+on:
+  push:
+    branches: [build/icomzero-0.28.1]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:bookworm
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y build-essential git ca-certificates python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
+      - uses: actions/checkout@v4
+        with:
+          ref: 1a94a85d861f0a9c4363d797af5a4e01ce23659b
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -eu
+          test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
+          make check
+          make package-desktop
+          if [ "$(dpkg --print-architecture)" = arm64 ]; then
+            git clone https://github.com/CardputerZero/AppBuilder.git /tmp/AppBuilder
+            git -C /tmp/AppBuilder checkout fe26c8870df71108e4c239cfa6fb0fae77bcca98
+            make package APPBUILDER=/tmp/AppBuilder
+          fi
+          for pkg in build/*.deb; do
+            test "$(dpkg-deb -f "$pkg" Version)" = 0.28.1
+            test "$(dpkg-deb -f "$pkg" Architecture)" = "$(dpkg --print-architecture)"
+            test "$(dpkg-deb -f "$pkg" Package)" = icomzero
+            dpkg-deb -f "$pkg" Depends
+            tmp=$(mktemp -d)
+            dpkg-deb -x "$pkg" "$tmp"
+            dir=$(dirname "$(find "$tmp" -name icomzero-ft8-decode)")
+            PYTHONPATH="$dir:tests" python3 -m unittest -v test_clock_health test_ft8_station.ClockOffset test_ft8_station.Waveforms.test_standard_messages_round_trip test_ft4.FT4Audio.test_standard_exchange_and_pota_waveforms_round_trip
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.arch }}
+          path: build/*.deb
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          merge-multiple: true
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          files=(icomzero_0.28.1-1_arm64.deb icomzero-desktop_0.28.1-1_{amd64,arm64}.deb)
+          sha256sum "${files[@]}" > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat > notes.md <<'EOF'
+          ICOMzero now retries a failed or empty clock query once within the existing two-second command timeout. This can prevent a brief interruption in clock monitoring from stopping FT8 or FT4. If verification still fails, the alert identifies the failing check.
+
+          * Intel or AMD PC — download **icomzero-desktop_0.28.1-1_amd64.deb**.
+          * uConsole or other 64-bit ARM desktop — download **icomzero-desktop_0.28.1-1_arm64.deb**.
+          * Cardputer Zero — download **icomzero_0.28.1-1_arm64.deb**.
+
+          The 250 ms timing limit remains in place. A report of lost synchronization still stops transmission immediately. Packages built on Debian 12.
+
+          Download SHA256SUMS alongside your package and run `sha256sum --check --ignore-missing SHA256SUMS` before installation. See the [installation guide](https://github.com/unagisan69/ICOMzero/blob/v0.28.1/README.md#install).
+          EOF
+          gh release create v0.28.1 --target 1a94a85d861f0a9c4363d797af5a4e01ce23659b --draft --title "ICOMzero 0.28.1 — FT8 and FT4 clock verification fix" --notes-file notes.md "${files[@]}" SHA256SUMS
+          mkdir verify
+          gh release download v0.28.1 --dir verify
+          cmp SHA256SUMS verify/SHA256SUMS
+          (cd verify && sha256sum -c SHA256SUMS)
+          gh release edit v0.28.1 --draft=false --latest
