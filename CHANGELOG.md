@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.28.1 — 2026-12-15
+
+- Retry a failed or empty clock query once before interrupting FT8 or FT4. Persistent verification errors identify the failing check. The 250 ms limit and immediate stops for reported clock faults are unchanged.
+
 ## 0.28.0 — 2026-12-15
 
 - Scale desktop navigation and table rows using font metrics. Wait for radio logout and playback cleanup before reporting the receive-only audio test result.

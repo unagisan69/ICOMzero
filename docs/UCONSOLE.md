@@ -18,7 +18,7 @@ Check your architecture with `dpkg --print-architecture`. Download the matching 
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
-sudo apt install "./icomzero-desktop_0.28.0-1_$(dpkg --print-architecture).deb"
+sudo apt install "./icomzero-desktop_0.28.1-1_$(dpkg --print-architecture).deb"
 ```
 
 Use the **desktop** package on graphical Linux systems. `icomzero_VERSION-1_arm64.deb` is the Cardputer build; the variants have the same Debian package name and are alternatives, not separate apps installed together.
@@ -116,6 +116,8 @@ Completed FT8 exchanges remain in the bounded decode history until they naturall
 Use an active NTP service before transmitting. **Chrony is recommended on uConsole** (`sudo apt install chrony`); it replaces systemd-timesyncd and monitors multiple time sources. Check `chronyc tracking` and `chronyc sources` after startup or a network change. Allow initial synchronization to settle before arming FT8.
 
 ICOMzero checks chrony's current **System time** correction, reference age and error estimate. A historical **Last offset** is not the remaining correction. TX remains blocked if synchronization is unavailable, correction or uncertainty exceeds 250 ms, or the accepted reference is stale. The original systemd-timesyncd check is retained for systems without chrony. Changing time services does not re-arm stopped automation.
+
+If a clock command fails or returns an empty response, ICOMzero retries it once within the same two-second budget. **Clock sync could not be verified** means the app could not obtain a usable report. The text in parentheses identifies the check. For `timedatectl show`, run `timedatectl show -p NTPSynchronized --value`. For chrony, run `chronyc -n -c tracking`. On systems using systemd-timesyncd, run `timedatectl timesync-status`. An explicit report of lost synchronization stops transmission immediately.
 
 ## Voice PTT
 

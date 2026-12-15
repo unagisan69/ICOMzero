@@ -88,46 +88,59 @@ def chrony_health(report, now=None):
     return True, f"Clock synced ({correction*1000:+.1f}ms)"
 
 
-def clock_health():
-    try:
-        env = {**os.environ, "LC_ALL": "C"}
-        sync = (
-            subprocess.run(
-                ["timedatectl", "show", "-p", "NTPSynchronized", "--value"],
+def _clock_query(command):
+    """Retry a missing reply once within the original two-second budget."""
+    deadline = time.monotonic() + 2
+    for attempt in range(2):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            result = subprocess.run(
+                command,
                 capture_output=True,
-                timeout=2,
-                check=True,
-                env=env,
-            ).stdout.strip()
-            == b"yes"
-        )
-        if not sync:
-            return False, "Clock not synchronized"
-        if shutil.which("chronyc"):
-            tracking = subprocess.run(
-                ["chronyc", "-n", "-c", "tracking"],
-                capture_output=True,
-                timeout=2,
-                env=env,
+                timeout=remaining if attempt else min(1, remaining),
+                env={**os.environ, "LC_ALL": "C"},
             )
-            if tracking.returncode == 0:
-                return chrony_health(tracking.stdout.decode(errors="replace"))
-        result = subprocess.run(
-            ["timedatectl", "timesync-status"], capture_output=True, timeout=2, env=env
-        )
-        if result.returncode != 0:
-            return False, "Clock sync could not be verified"
-        match = re.search(
-            r"Offset:\s*([+-]?[0-9.]+)(us|ms|s)", result.stdout.decode(errors="replace")
-        )
-        if match:
+            if result.returncode == 0 and result.stdout.strip():
+                return result.stdout.decode(errors="replace").strip()
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if not attempt:
+            time.sleep(0.1)
+    return None
+
+
+def clock_health():
+    # Never retry an explicit negative health report or reuse an old result.
+    unavailable = "Clock sync could not be verified"
+    sync = _clock_query(["timedatectl", "show", "-p", "NTPSynchronized", "--value"])
+    if sync is None:
+        return False, f"{unavailable} (timedatectl show)"
+    if sync != "yes":
+        return False, "Clock not synchronized"
+    chrony = shutil.which("chronyc")
+    if chrony:
+        tracking = _clock_query(["chronyc", "-n", "-c", "tracking"])
+        if tracking is not None:
+            try:
+                return chrony_health(tracking)
+            except (ValueError, csv.Error):
+                return False, f"{unavailable} (invalid chronyc report)"
+    report = _clock_query(["timedatectl", "timesync-status"])
+    if report is None:
+        source = "chronyc and timesync-status" if chrony else "timesync-status"
+        return False, f"{unavailable} ({source})"
+    match = re.search(r"Offset:\s*([+-]?[0-9.]+)(us|ms|s)", report)
+    if match:
+        try:
             offset = float(match[1]) * {"us": 0.001, "ms": 1, "s": 1000}[match[2]]
-            if abs(offset) > 250:
-                return False, f"Clock offset {offset:+.0f}ms; TX blocked"
-            return True, f"Clock synced ({offset:+.1f}ms)"
-        return True, "Clock synchronized"
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return False, "Clock sync could not be verified"
+        except ValueError:
+            return False, f"{unavailable} (invalid timesync-status offset)"
+        if abs(offset) > 250:
+            return False, f"Clock offset {offset:+.0f}ms; TX blocked"
+        return True, f"Clock synced ({offset:+.1f}ms)"
+    return True, "Clock synchronized"
 
 
 def clock_synced():

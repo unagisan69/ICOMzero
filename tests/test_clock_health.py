@@ -95,9 +95,62 @@ class ChronyClock(unittest.TestCase):
             ), patch("ft8station.time.time", return_value=1010):
                 self.assertFalse(clock_health()[0])
 
+    def test_transient_failure_retries_only_the_missing_query(self):
+        yes = subprocess.CompletedProcess([], 0, b"yes")
+        good = subprocess.CompletedProcess([], 0, report().encode())
+        for failure in (
+            subprocess.TimeoutExpired("clock", 1),
+            OSError("temporarily unavailable"),
+            subprocess.CompletedProcess([], 1, b"failed"),
+            subprocess.CompletedProcess([], 0, b""),
+        ):
+            for index in (0, 1):
+                replies = [yes, good]
+                replies.insert(index, failure)
+                with self.subTest(failure=failure, index=index), patch(
+                    "ft8station.shutil.which", return_value="chronyc"
+                ), patch("ft8station.subprocess.run", side_effect=replies) as run, patch(
+                    "ft8station.time.time", return_value=1010
+                ), patch("ft8station.time.sleep") as sleep:
+                    self.assertTrue(clock_health()[0])
+                    commands = [call.args[0] for call in run.call_args_list]
+                    self.assertEqual(commands[index], commands[index + 1])
+                    self.assertEqual(len(commands), 3)
+                    sleep.assert_called_once()
+
+    def test_explicit_unsynchronized_result_is_final(self):
+        with patch(
+            "ft8station.subprocess.run",
+            return_value=subprocess.CompletedProcess([], 0, b"no"),
+        ) as run:
+            self.assertEqual(clock_health(), (False, "Clock not synchronized"))
+            run.assert_called_once()
+
+    def test_timedatectl_stays_unavailable(self):
+        with patch("ft8station.subprocess.run", side_effect=OSError) as run, patch(
+            "ft8station.time.sleep"
+        ):
+            ok, status = clock_health()
+            self.assertFalse(ok)
+            self.assertIn("timedatectl show", status)
+            self.assertEqual(run.call_count, 2)
+
+    def test_timesyncd_retry_still_checks_offset(self):
+        for offset, expected in ((b"+2ms", True), (b"-300ms", False)):
+            replies = [
+                subprocess.CompletedProcess([], 0, b"yes"),
+                subprocess.CompletedProcess([], 1, b""),
+                subprocess.CompletedProcess([], 0, b"Offset: " + offset),
+            ]
+            with patch("ft8station.shutil.which", return_value=None), patch(
+                "ft8station.subprocess.run", side_effect=replies
+            ), patch("ft8station.time.sleep"):
+                self.assertEqual(clock_health()[0], expected)
+
     def test_no_monitoring_backend_does_not_report_healthy(self):
         responses = [
             subprocess.CompletedProcess([], 0, b"yes\n"),
+            subprocess.CompletedProcess([], 1, b""),
             subprocess.CompletedProcess([], 1, b""),
         ]
         with patch("ft8station.shutil.which", return_value=None), patch(
