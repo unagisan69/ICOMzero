@@ -28,12 +28,12 @@ from bandplan import visible_edges
 from countries import message_country, activation_cq, short_country
 from models import MIN_HZ, MAX_HZ, DEFAULT_PROFILE, PROFILES, RADIO_CHOICES, presets
 from radio import FT8_RATE, RATE, RadioError, ConnectionLost, encode, listen
-from profiles import ProfileStore, FIELDS, DEFAULTS, STEPS
-from runtime import playback_env, target as runtime_target, open_keyboard
+from profiles import ProfileStore, FIELDS, DEFAULTS, STEPS, config_path
+from runtime import playback_env, target as runtime_target, open_keyboard, is_macos
 from version import VERSION
 from settings_ui import RestartApp
 
-CONFIG = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "icomzero/radio.json"
+CONFIG = config_path()
 SPEAKER = os.environ.get("ICOMZERO_AUDIO_DEVICE", "pulse")
 EVENT = struct.Struct("@llHHi")
 WIDTH, HEIGHT = 320, 170
@@ -165,6 +165,7 @@ class Receiver:
 
     def run(self, settings):
         player = None
+        mac_player = None
         last_start = 0
         startup_deadline = None
         failures = 0
@@ -207,7 +208,7 @@ class Receiver:
 
         try:
             def play(pcm):
-                nonlocal player, last_start, startup_deadline, failures, ever_ready, recovery_deadline
+                nonlocal player, mac_player, last_start, startup_deadline, failures, ever_ready, recovery_deadline
                 if self.frequency is not None and "mode" in self.radio_state:
                     failures = 0
                     ever_ready = True
@@ -216,6 +217,21 @@ class Receiver:
                     self.audio_observer(pcm)
                 if not self.play_audio or (self.voice_enabled and (self.voice.wanted or self.voice.state != "idle")):
                     self.packets += 1
+                    self.update("Receiving audio")
+                    return
+                if is_macos():
+                    from macos_audio import Playback
+                    if mac_player is None:
+                        mac_player = Playback(RATE, os.environ.get("ICOMZERO_AUDIO_DEVICE"))
+                    volume = 0 if self.muted else self.volume
+                    if volume != 100:
+                        samples = np.frombuffer(pcm, dtype="<i2").astype(np.int32)
+                        pcm = (samples * volume // 100).astype("<i2").tobytes()
+                    count = mac_player.write(pcm)
+                    self.packets += 1
+                    self.written += count
+                    if not count:
+                        self.dropped += 1
                     self.update("Receiving audio")
                     return
                 now = time.monotonic()
@@ -322,6 +338,8 @@ class Receiver:
             self.update(reason)
         finally:
             self.voice.pause_playback = lambda: True
+            if mac_player is not None:
+                mac_player.close()
             if player is not None:
                 player.stdin.close()
                 try:
@@ -2135,6 +2153,7 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--configure", nargs=2, metavar=("HOST", "USERNAME"))
     modes.add_argument("--test-audio", type=float, metavar="SECONDS")
+    modes.add_argument("--macos-check", action="store_true", help=argparse.SUPPRESS)
     modes.add_argument("--check-display", action="store_true", help=argparse.SUPPRESS)
     frontend=parser.add_mutually_exclusive_group()
     frontend.add_argument("--desktop", action="store_true", help="Use the Linux desktop window")
@@ -2153,7 +2172,18 @@ def main():
         global SPEAKER
         SPEAKER = args.audio_device
         os.environ["ICOMZERO_AUDIO_DEVICE"] = args.audio_device
-    if args.configure:
+    if args.macos_check:
+        if not is_macos():
+            parser.error("--macos-check requires macOS")
+        from ft8 import decoder_path
+        from macos_audio import capture_devices
+        import platform
+        helper = decoder_path()
+        required = [helper, helper.with_name("icomzero-ft8-encode"), Path(__file__).with_name("radios.json")]
+        # In source checkouts the catalog is beside this entry as well.
+        assert all(p.is_file() for p in required), "Missing bundled helpers/catalog"
+        print(json.dumps({"version": VERSION, "machine": platform.machine(), "helpers": True, "microphones": len(capture_devices())}))
+    elif args.configure:
         host, username = args.configure
         password = getpass.getpass("Radio password: ") if sys.stdin.isatty() else sys.stdin.readline().rstrip("\n")
         values = load()
@@ -2177,7 +2207,7 @@ def main():
             # Icom logout alone may take two seconds, before aplay drains.
             rx.stop.set()
             rx.thread.join()
-        print(f"RX packets {rx.packets}, ALSA bytes queued {rx.written}, queue drops {rx.dropped}")
+        print(f"RX packets {rx.packets}, audio bytes queued {rx.written}, queue drops {rx.dropped}")
         return int(rx.busy() or not rx.written or rx.status != "Disconnected")
     else:
         def exit_on_signal(*_):

@@ -4,17 +4,18 @@
 
 # ICOMzero
 
-**Your radio on a Linux PC, laptop, uConsole or Cardputer Zero.**
+**Your radio on a Mac, Linux PC, laptop, uConsole or Cardputer Zero.**
 
 Direct network listening · Live waterfall · CW receive & text keyer · FT8 / FT4 contacts & logging · Live reception map
 
 [![Latest release](https://img.shields.io/github/v/release/unagisan69/ICOMzero?style=flat-square)](https://github.com/unagisan69/ICOMzero/releases/latest)
+[![macOS preview](https://img.shields.io/badge/macOS_preview-Apple_Silicon-173c49?style=flat-square)](docs/MACOS.md)
 [![Linux desktop](https://img.shields.io/badge/Linux_desktop-AMD64_%7C_ARM64-173c49?style=flat-square)](#on-linux-desktops-including-uconsole)
 [![Cardputer Zero](https://img.shields.io/badge/Cardputer_Zero-App_Store-70edbb?style=flat-square)](#install)
 [![Share code ICMZ](https://img.shields.io/badge/share_code-ICMZ-173c49?style=flat-square)](#install)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
-[Linux desktop & uConsole guide](docs/UCONSOLE.md) · [简体中文设置教程](docs/SETUP.zh-CN.md) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Supported radios](#supported-radios) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md) · [Donate](#support-icomzero)
+[macOS preview](docs/MACOS.md) · [Linux desktop & uConsole guide](docs/UCONSOLE.md) · [简体中文设置教程](docs/SETUP.zh-CN.md) · [Install](#install) · [Features](#features) · [Controls](#controls) · [Supported radios](#supported-radios) · [User guide](docs/USER_GUIDE.md) · [Changelog](CHANGELOG.md) · [Donate](#support-icomzero)
 
 </div>
 
@@ -67,6 +68,17 @@ Open **ICOMzero** from the desktop menu or run `icomzero --desktop`. The window 
 Desktop testing on Kubuntu with KDE Plasma included HiDPI scaling, internal microphone capture and live receive audio from an IC-7300MK2. Profiles and logs use the same format as on Cardputer Zero.
 
 [Installation, full controls and migration →](docs/UCONSOLE.md)
+
+### On macOS (Apple Silicon preview)
+
+Download the [macOS 0.29.2 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.29.2),
+open it and drag **ICOMzero.app** to Applications. Requires **Apple Silicon and
+macOS 26 or later**. The preview includes native audio, Mac keyboard shortcuts,
+Liquid Glass/tinted icons, and the shared Radio, CW, FT8, FT4, Map, Log and Settings views.
+
+This preview is ad-hoc signed and **not Apple-notarized**, so Gatekeeper may block
+opening it. See the [Mac guide](docs/MACOS.md) for verification, permissions,
+updates and testing limits. Linux/Cardputer stable downloads remain unchanged.
 
 ### Updates
 

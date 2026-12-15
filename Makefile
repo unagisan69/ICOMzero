@@ -22,7 +22,7 @@ package: decoder
 	bash "$$APPBUILDER/scripts/pack-deb.sh" "$(CURDIR)" --skip-build --output-dir "$(CURDIR)/build"
 
 test: decoder
-	PYTHONPATH=app python3 -m unittest discover -s tests -v
+	if [ "$$(uname -s)" = Darwin ]; then PYTHONPATH=app python3 tests/run_macos.py; else PYTHONPATH=app python3 -m unittest discover -s tests -v; fi
 
 check:
 	python3 -m py_compile app/icomzero app/*.py

@@ -17,7 +17,9 @@ import urllib.request
 
 
 def directory():
-    return Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "icomzero"
+    from runtime import config_directory
+
+    return config_directory()
 
 
 DEFAULTS = {
@@ -125,7 +127,7 @@ def request(url, data, form=False):
                 "application/x-www-form-urlencoded" if form else "application/json"
             ),
             "Accept": "application/json",
-            "User-Agent": "ICOMzero/0.28.2",
+            "User-Agent": "ICOMzero/0.29.2",
         },
     )
     with urllib.request.urlopen(req, timeout=10) as response:

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.29.2 — 2026-12-15 — Apple Silicon macOS preview
+
+- Publish the first Apple Silicon macOS 26+ preview DMG on GitHub. Mac updates select published Mac assets, including previews, while Linux/Cardputer keep their stable release channel. The Mac preview is ad-hoc signed and not notarized.
+- Add a layered receiver icon source with an automatic tinted appearance and an Xcode asset-compiler build step. Package Assets.car and its icon metadata when compiled. Compile and render the icon with Apple’s tools in default, dark, clear and tinted variants, with a matching generated ICNS fallback. Verify the installed app adopts the Mac’s current blue tint in Finder.
+
+## 0.29.1 — macOS preview (unreleased)
+
+- Keep a recent verified Mac clock sample through transient SNTP failures for up to two minutes, with a conservative drift allowance inside the 250 ms timing budget. Invalidate holdover after a clock jump, invalid/unsafe measurement or expiry. Prevent a single missing time-server reply from interrupting the final 73 before contact logging.
+
+## 0.29.0 — macOS preview (unreleased)
+
+- Begin an Apple Silicon macOS port on the shared desktop codebase: native fonts/Command shortcuts, Core Audio receive output and bounded microphone streams, hardware input selection, local notifications, private Application Support paths, and read-only SNTP timing verification with the existing 250 ms bound. Keep Linux/Cardputer adapters intact.
+- Bundle Python/Tk, TLS roots, radio catalog, offline maps/countries and native FT8/FT4 helpers in an ad-hoc-signed local .app/DMG. Check Mac updates without recursively launching the frozen app; verified DMGs open for manual replacement. Initial builds target macOS 26+. Live RF, sleep behavior and public signing/notarization remain unvalidated.
+
 ## 0.28.2 — 2026-12-15
 
 - Follow up on [@askachao2026’s IC-705 report](https://github.com/CardputerZero/cardputerzero.github.io/discussions/51#discussioncomment-20413592). Pause Cardputer playback before opening the ES8389 input through PipeWire, then resume reception after voice. Pace Icom voice in 20 ms frames with bounded buffering and tail drain. Expand the Chinese remote-access guide.
