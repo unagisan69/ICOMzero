@@ -242,7 +242,7 @@ class ReceptionMap(unittest.TestCase):
         import paho.mqtt
 
         with patch.dict(sys.modules, {"paho.mqtt.client": legacy}), patch.object(
-            paho.mqtt, "client", legacy
+            paho.mqtt, "client", legacy, create=True
         ):
             reports.configure("K1ABC", "FN42AB")
             self.assertTrue(emitted.wait(2))
