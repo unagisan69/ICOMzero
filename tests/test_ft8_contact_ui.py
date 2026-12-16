@@ -29,7 +29,7 @@ class Replies(unittest.TestCase):
         for extra, stage, tail in [
             ("FN31", "report", "-12"),
             ("-10", "rreport", "R-12"),
-            ("R-10", "rrr", "RRR"),
+            ("R-10", "rrr", "RR73"),
             ("RR73", "73", "73"),
             ("73", "73", "73"),
         ]:
@@ -44,7 +44,7 @@ class Replies(unittest.TestCase):
         seq = Sequencer(SETTINGS, lambda _: None)
         with patch("time.time", return_value=1515.2):
             seq.reply(cq, 7074000, [cq, sent, ack])
-        self.assertEqual(seq.message, "W1AW K1ABC RRR")
+        self.assertEqual(seq.message, "W1AW K1ABC RR73")
         self.assertEqual((seq.sent, seq.received), (-12, -10))
         self.assertEqual(seq.hz, 1934)
         self.assertEqual(seq.parity, 0)
@@ -63,7 +63,7 @@ class Replies(unittest.TestCase):
         self.assertEqual(seq.start, 1500.1)
         self.assertEqual(seq.sent, -7)
         self.assertEqual(seq.qso_start, 1500.5)
-        self.assertEqual(seq.message, "W1AW K1ABC RRR")
+        self.assertEqual(seq.message, "W1AW K1ABC RR73")
 
     def test_both_received_parities_choose_opposite_period(self):
         for slot in (100, 101):

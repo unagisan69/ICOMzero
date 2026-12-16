@@ -316,7 +316,7 @@ class Sequencer:
             self.set_message("rreport", f"R{self.sent:+03d}")
         elif re.fullmatch(r"R[+-][0-9]{2}", extra):
             self.received = int(extra[1:])
-            self.set_message("rrr", "RRR")
+            self.set_message("rrr", "RR73")
         else:
             self.stop("Unrecognized contact stage")
             raise ValueError("Select a CQ, grid, report or acknowledgment")
@@ -493,7 +493,7 @@ class Sequencer:
             "rreport",
         ):
             self.received = int(extra[1:])
-            self.set_message("rrr", "RRR")
+            self.set_message("rrr", "RR73")
         elif extra in ("RRR", "RR73") and self.stage in ("rreport", "rrr"):
             if self.allow_unprompted_report and self.received is None:
                 # Hunt deliberately starts with R±nn. An activator may go
@@ -565,7 +565,12 @@ class Sequencer:
             self.ack_resume = None
             self.last_slot = max(self.last_slot or 0, pending[3])
             return recovered
-        if pending[1] == "73" and self.final_seen:
+        if pending[1] == "rrr" and pending[2].endswith(" RR73"):
+            # A completed RR73 acknowledges both reports and closes our side.
+            # Failed/interrupted TX never reaches this success-only path.
+            self.final_seen = True
+            self.finish()
+        elif pending[1] == "73" and self.final_seen:
             self.finish()
         else:
             self.status = "Waiting for " + (self.partner or "reply")

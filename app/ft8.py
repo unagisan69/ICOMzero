@@ -6,6 +6,7 @@ from pathlib import Path
 import queue
 import subprocess
 import threading
+import tempfile
 import time
 
 import numpy as np
@@ -24,10 +25,17 @@ def decoder_path():
     )
 
 
-def decode(pcm, executable=None, details=False, mode="FT8"):
+def decode(pcm, executable=None, details=False, mode="FT8", hash_cache=None, passes=2):
     spec = protocol(mode)
+    if passes not in (1, 2):
+        raise ValueError("Decoder passes must be 1 or 2")
+    options = (["--hash-cache", str(hash_cache)] if hash_cache else []) + (
+        ["--single-pass"] if passes == 1 else []
+    )
     result = subprocess.run(
-        [str(executable or decoder_path())] + (["FT4"] if spec.name == "FT4" else []),
+        [str(executable or decoder_path())]
+        + (["FT4"] if spec.name == "FT4" else [])
+        + options,
         input=pcm,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -315,6 +323,11 @@ class Decoder:
                     )
 
     def work(self):
+        # Session-private cache survives helper subprocesses and early/full passes.
+        with tempfile.TemporaryDirectory(prefix="icomzero-calls-") as cache:
+            self.decode_work(Path(cache) / "calls")
+
+    def decode_work(self, cache):
         while not self.closed.is_set():
             try:
                 generation, slot, pcm = self.jobs.get(timeout=0.2)
@@ -324,6 +337,7 @@ class Decoder:
                 found = decode(
                     pcm,
                     details=True,
+                    hash_cache=cache,
                     **({"mode": "FT4"} if self.protocol.name == "FT4" else {}),
                 )
                 with self.lock:

@@ -420,10 +420,11 @@ class SettingsScreens:
                 + ("On" if data.get("check_updates", True) else "Off"),
                 "Station & logging",
                 "About ICOMzero",
+                "Export diagnostics",
                 "Back",
             ]
             selected = self.select("Settings", items, "ICOMzero " + VERSION, choice)
-            if selected is None or selected == 5:
+            if selected is None or selected == 6:
                 return
             choice = selected
             if selected == 0:
@@ -442,6 +443,15 @@ class SettingsScreens:
                 self.message(
                     "ICOMzero " + VERSION, "Direct radio · FT8 · GitHub updates"
                 )
+
+            elif selected == 5:
+                from diagnostics import export
+                try:
+                    active = self.store.active(data)
+                    path = export(model=active["connection"].get("Radio"))
+                    self.message("Diagnostics saved", str(path))
+                except OSError as error:
+                    self.message("Export failed", type(error).__name__)
 
     def update(self, update):
         stage_names = {

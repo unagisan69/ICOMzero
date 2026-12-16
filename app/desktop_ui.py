@@ -35,13 +35,8 @@ from propagation import Reports
 from map_view import DesktopMap
 from voice import capture_devices
 
-BG = "#0a1117"
-PANEL = "#101b23"
-CARD = "#172832"
-TEXT = "#e4eff2"
-MUTED = "#94aab3"
-GREEN = "#70edbb"
-RED = "#f07979"
+from desktop_theme import BG, PANEL, CARD, TEXT, MUTED, GREEN, RED
+from desktop_log import DesktopLog
 
 
 def fresh_meter(state, name, now):
@@ -143,7 +138,7 @@ class Spectrum:
         return True
 
 
-class DesktopApp:
+class DesktopApp(DesktopLog):
     def __init__(self, app, fullscreen=False, *, book=None, sessions=None):
         import tkinter as tk
         from tkinter import ttk, messagebox
@@ -153,7 +148,7 @@ class DesktopApp:
         self.app = app
         self.root = tk.Tk(className="ICOMzero")
         self.root.title(
-            "ICOMzero · " + app["VERSION"] + (" · macOS Preview" if is_macos() else "")
+            "ICOMzero · " + app["VERSION"]
         )
         if is_macos():
             self.root.createcommand("tk::mac::Quit", self.close)
@@ -1306,225 +1301,6 @@ class DesktopApp:
         )
         self.manual_dialog(draft)
 
-    def build_log(self):
-        tk, ttk = self.tk, self.ttk
-        frame = self.frames["log"]
-        bar = ttk.Frame(frame)
-        bar.pack(fill="x", pady=(0, 10))
-        self.button(
-            bar, "+ New entry", self.manual_dialog, style="Accent.TButton"
-        ).pack(side="left")
-        self.button(bar, "Export…", self.export_log).pack(side="left", padx=8)
-        self.search = tk.StringVar()
-        search = ttk.Entry(bar, textvariable=self.search, width=24)
-        search.pack(side="left", padx=(16, 5))
-        self.label(bar, "Search callsign", style="Muted.TLabel").pack(side="left")
-        self.search.trace_add("write", lambda *_: self.search_log())
-        self.log_service = tk.StringVar(value="Wavelog")
-        ttk.Combobox(
-            bar,
-            textvariable=self.log_service,
-            values=("Wavelog", "QRZ"),
-            state="readonly",
-            width=10,
-        ).pack(side="right")
-        self.button(bar, "Sync log", self.sync_log).pack(side="right", padx=8)
-        self.log_tree = self.table(
-            frame,
-            (
-                "number",
-                "date",
-                "call",
-                "country",
-                "band",
-                "mode",
-                "freq",
-                "sent",
-                "received",
-            ),
-            (
-                "#",
-                "UTC date / time",
-                "Callsign",
-                "Country",
-                "Band",
-                "Mode",
-                "MHz",
-                "Sent",
-                "Received",
-            ),
-            (50, 180, 125, 150, 60, 60, 90, 55, 85),
-        )
-        self.style.configure(
-            "Log.Horizontal.TScrollbar",
-            background="#304b58",
-            troughcolor=PANEL,
-            bordercolor=PANEL,
-            lightcolor="#304b58",
-            darkcolor="#304b58",
-            arrowcolor=MUTED,
-        )
-        self.style.map(
-            "Log.Horizontal.TScrollbar",
-            background=[("active", "#42616b"), ("!active", "#304b58")],
-            arrowcolor=[("!active", MUTED)],
-        )
-        horizontal = ttk.Scrollbar(
-            frame,
-            orient="horizontal",
-            command=self.log_tree.xview,
-            style="Log.Horizontal.TScrollbar",
-        )
-        self.log_tree.configure(xscrollcommand=horizontal.set)
-        horizontal.pack(fill="x")
-        self.log_tree.bind("<Return>", lambda _: self.show_contact())
-        self.log_tree.bind("<Double-1>", lambda _: self.show_contact())
-        bottom = ttk.Frame(frame)
-        bottom.pack(fill="x", pady=(10, 0))
-        self.button(bottom, "Previous", lambda: self.page_log(-1)).pack(side="left")
-        self.button(bottom, "Next", lambda: self.page_log(1)).pack(side="left", padx=6)
-        self.log_count = self.label(bottom, "0 contacts", style="Muted.TLabel")
-        self.log_count.pack(side="left", padx=12)
-        self.button(bottom, "Retry uploads", self.book.sync).pack(side="right")
-        self.log_status = self.label(frame, "", style="Muted.TLabel")
-        self.log_status.pack(fill="x", pady=(8, 0))
-        self.refresh_log(force=True)
-
-    def search_log(self):
-        self.log_offset = 0
-        self.last_log = 0
-
-    def page_log(self, direction):
-        self.log_offset = max(
-            0,
-            min(
-                max(0, (self.log_total - 1) // 100 * 100),
-                self.log_offset + direction * 100,
-            ),
-        )
-        self.refresh_log(force=True)
-
-    def refresh_log(self, force=False):
-        now = time.monotonic()
-        if not force and now - self.last_log < 1:
-            return
-        self.last_log = now
-        rows, total = self.book.page(self.log_offset, 100, self.search.get())
-        key = (rows, total, self.log_offset)
-        if not force and key == getattr(self, "log_key", None):
-            return
-        self.log_key = key
-        self.log_total = total
-        selected = self.log_tree.selection()
-        self.log_tree.delete(*self.log_tree.get_children())
-        self.log_rows = {}
-        for position, q in enumerate(rows, self.log_offset + 1):
-            iid = q["id"]
-            self.log_rows[iid] = q
-            self.log_tree.insert(
-                "",
-                "end",
-                iid=iid,
-                values=(
-                    position,
-                    datetime.fromtimestamp(q["start"], timezone.utc).strftime(
-                        "%Y-%m-%d %H:%M:%S"
-                    ),
-                    q["call"],
-                    short_country(country(q["call"])),
-                    q["band"],
-                    q.get("mode", "FT8"),
-                    f"{q['dial']/1e6:g}" if q["dial"] else "—",
-                    report_text(q.get("sent")),
-                    report_text(q.get("received")),
-                ),
-            )
-        if selected and selected[0] in self.log_rows:
-            self.log_tree.selection_set(selected[0])
-        self.log_count.configure(
-            text=f"{total:,} contacts  ·  {self.log_offset+1 if total else 0}–{min(total,self.log_offset+100)}"
-        )
-
-    def export_log(self):
-        from tkinter import filedialog
-
-        filename = filedialog.asksaveasfilename(
-            parent=self.root,
-            title="Export complete onboard log",
-            initialfile="ICOMzero-log.adi",
-            defaultextension=".adi",
-            filetypes=(("ADIF log", "*.adi"), ("CSV spreadsheet", "*.csv")),
-        )
-        if not filename:
-            return
-
-        def work():
-            try:
-                path, count = self.book.export(
-                    filename, "csv" if filename.lower().endswith(".csv") else "adif"
-                )
-                self.root.after(
-                    0,
-                    lambda: self.notify(f"Exported {count:,} contacts to {path.name}"),
-                )
-            except Exception as error:
-                message = "Log export failed: " + str(error)
-                self.root.after(0, lambda: self.notify(message))
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def sync_log(self):
-        service = self.log_service.get().lower()
-        self.book.sync_contacts(service, load_settings())
-        self.notify(f"{service.title()} sync started; the radio session continues")
-
-    def show_contact(self):
-        selected = self.log_tree.selection()
-        if not selected:
-            return "break"
-        q = self.log_rows[selected[0]]
-        dialog = self.dialog(q["call"])
-        data = [
-            (
-                "UTC",
-                datetime.fromtimestamp(q["start"], timezone.utc).strftime(
-                    "%Y-%m-%d %H:%M:%S"
-                ),
-            ),
-            ("Station", q["own_call"]),
-            ("Country", country(q["call"])),
-            ("Band / mode", q["band"] + " / " + q.get("mode", "FT8")),
-            ("Frequency", f"{q['dial']/1e6:g} MHz" if q["dial"] else "Not recorded"),
-            ("Grid", q.get("grid", "")),
-            (
-                "Reports",
-                f"Sent {report_text(q.get('sent'))} · Received {report_text(q.get('received'))}",
-            ),
-            (
-                "Uploads",
-                " · ".join(
-                    f"{k}: {v}" for k, v in self.book.delivery_states(q["id"]).items()
-                )
-                or "Onboard only",
-            ),
-            ("Notes", q.get("comment", "")),
-        ]
-        body = self.ttk.Frame(dialog, padding=20)
-        body.pack(fill="both", expand=True)
-        for row, (label, value) in enumerate(data):
-            self.label(body, label, style="Muted.TLabel").grid(
-                row=row, column=0, sticky="nw", padx=(0, 24), pady=6
-            )
-            self.label(body, str(value), wraplength=440).grid(
-                row=row, column=1, sticky="w", pady=6
-            )
-        self.button(body, "Close", dialog.destroy).grid(
-            row=len(data), column=1, sticky="e", pady=(18, 0)
-        )
-        self.decorate(dialog)
-        dialog.bind("<Escape>", lambda _: dialog.destroy())
-        return "break"
-
     def dialog(self, title):
         dialog = self.tk.Toplevel(self.root)
         dialog.title(title)
@@ -1533,118 +1309,6 @@ class DesktopApp:
         dialog.resizable(False, False)
         dialog.grab_set()
         return dialog
-
-    def manual_dialog(self, draft=None):
-        settings = load_settings()
-        if not settings.get("callsign"):
-            raise ValueError("Set your callsign in Settings first")
-        now = (
-            datetime.now(timezone.utc)
-            if draft is None
-            else datetime.fromtimestamp(draft["start"], timezone.utc)
-        )
-        initial = dict(
-            call="",
-            grid="",
-            date=now.strftime("%Y-%m-%d"),
-            time=now.strftime("%H:%M:%S"),
-            frequency="7.074",
-            mode=getattr(self.sessions, "digital_mode", "FT8"),
-            sent="",
-            received="",
-            comment="",
-        )
-        if draft:
-            initial.update(
-                mode=draft.get("mode", "FT8"),
-                call=draft["call"],
-                grid=draft.get("grid", ""),
-                frequency=f"{draft['dial']/1e6:g}",
-                sent="" if draft["sent"] is None else str(draft["sent"]),
-                received="" if draft["received"] is None else str(draft["received"]),
-            )
-        dialog = self.dialog("Record QSO" if draft else "New log entry")
-        body = self.ttk.Frame(dialog, padding=20)
-        body.pack(fill="both", expand=True)
-        variables = {k: self.tk.StringVar(value=v) for k, v in initial.items()}
-        fields = (
-            ("Callsign", "call"),
-            ("Grid (optional)", "grid"),
-            ("UTC date", "date"),
-            ("UTC time", "time"),
-            ("Frequency MHz", "frequency"),
-            ("Mode", "mode"),
-            ("Sent report", "sent"),
-            ("Received report", "received"),
-            ("Notes", "comment"),
-        )
-        first = None
-        for row, (label, key) in enumerate(fields):
-            self.label(body, label).grid(
-                row=row, column=0, sticky="w", padx=(0, 18), pady=5
-            )
-            if key == "mode":
-                widget = self.ttk.Combobox(
-                    body,
-                    textvariable=variables[key],
-                    values=MODES,
-                    state="disabled" if draft else "readonly",
-                    width=33,
-                )
-            else:
-                widget = self.ttk.Entry(
-                    body,
-                    textvariable=variables[key],
-                    width=36,
-                    state=(
-                        "readonly"
-                        if draft and key in ("date", "time", "frequency")
-                        else "normal"
-                    ),
-                )
-            widget.grid(row=row, column=1, sticky="ew", pady=5)
-            if first is None:
-                first = widget
-        error = self.label(body, "", foreground=RED, wraplength=450)
-        error.grid(row=9, column=0, columnspan=2, sticky="w", pady=8)
-
-        def save():
-            try:
-                form = {k: v.get() for k, v in variables.items()}
-                q = (
-                    finalize_contact(
-                        {
-                            **draft,
-                            **{
-                                k: form[k]
-                                for k in ("call", "grid", "sent", "received", "comment")
-                            },
-                        }
-                    )
-                    if draft
-                    else manual_contact(form, load_settings())
-                )
-                added = self.book.add(q)
-                if added:
-                    self.alerts.send(
-                        "QSO logged",
-                        "Contact with " + q["call"] + " saved to the onboard log",
-                    )
-                self.notify(("Saved " if added else "Already logged ") + q["call"])
-                dialog.destroy()
-                self.refresh_log(force=True)
-            except (ValueError, OSError) as exc:
-                error.configure(text=str(exc))
-
-        actions = self.ttk.Frame(body)
-        actions.grid(row=10, column=0, columnspan=2, sticky="e")
-        self.button(actions, "Cancel", dialog.destroy).pack(side="left", padx=6)
-        self.button(actions, "Save contact", save, style="Accent.TButton").pack(
-            side="left"
-        )
-        dialog.bind("<Escape>", lambda _: dialog.destroy())
-        self.decorate(dialog)
-        first.focus_set()
 
     def toggle_switch(self, parent, text, variable, command=None):
         """Keyboard-first switch with a visible on/off track and focus ring."""
@@ -1924,6 +1588,7 @@ class DesktopApp:
         self.button(updatebar, "Check for updates", self.update.check).pack(
             fill="x", pady=4
         )
+        self.button(updatebar, "Copy diagnostics", self.copy_diagnostics).pack(fill="x", pady=4)
         self.download_button = self.button(updatebar, "Download", self.update.download)
         self.download_button.pack(fill="x", pady=4)
         self.install_button = self.button(
@@ -2079,6 +1744,13 @@ class DesktopApp:
         validate_station(settings)
         save_settings(settings)
         self.notify("Station settings saved")
+
+    def copy_diagnostics(self):
+        from diagnostics import report
+        value = report(self.sessions.rx)
+        self.root.clipboard_clear()
+        self.root.clipboard_append(value)
+        self.notify("Diagnostics copied · connection details and credentials excluded")
 
     def save_logging(self):
         if self.book.contact_sync.busy:

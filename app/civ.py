@@ -698,7 +698,7 @@ class Civ:
                         + (b"" if value is None else bytes.fromhex(f"{value:04d}")),
                         urgent=True,
                     )
-                elif action == "mode" and value in (0, 1, 3, 5, 7):
+                elif action == "mode" and value in (0, 1, 2, 3, 4, 5, 7, 8):
                     self.cw_keyer.abort(now, "CW stopped: mode change")
                     self.schedule(b"\x04", urgent=True)
                     self.schedule(

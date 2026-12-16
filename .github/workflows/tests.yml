@@ -1,0 +1,43 @@
+name: Regression tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install native test dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
+      - name: Build and test without radio hardware
+        run: |
+          export PATH=/usr/bin:$PATH
+          make check decoder
+          PYTHONPATH=app python3 -m unittest discover -s tests -v
+  macos:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install native Python and test dependencies
+        run: |
+          brew install python-tk@3.14 portaudio
+          "$(brew --prefix python@3.14)/bin/python3.14" -m venv /tmp/icomzero-ci
+          /tmp/icomzero-ci/bin/python -m pip install -r packaging/macos/requirements.txt
+      - name: Build and test without radio hardware
+        run: |
+          export PATH=/tmp/icomzero-ci/bin:$PATH
+          make check decoder
+          python tests/run_macos.py

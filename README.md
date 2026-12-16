@@ -136,7 +136,7 @@ The IC-7300MK2 supports native text-keyer transmission: **Call CQ**, typed lines
 - Callsign highlighting, **green POTA/SOTA CQ rows**, and scrollable message selection.
 - **Enter to reply or continue an exchange** from the selected station's latest relevant message.
 - Automatic transmit audio offset and **opposite-period replies**; manual offset and CQ-period settings are also available.
-- Standard grid/report exchanges, **RRR acknowledgment**, terminal 73 and completed-contact logging.
+- Standard grid/report exchanges, **RR73 acknowledgment**, logged after its successful transmission; received RRR/RR73 gets a final 73. Interrupted transmissions never complete the contact.
 - Configurable nominal TX power and audio level; live **TX, SWR and measured power** indicators, armed dot and a red TX progress bar.
 - Band selection before setup when the radio is not already on a designated FT8 frequency.
 - Synchronized-clock checks and stop conditions for RF, telemetry, PTT, connection or timing faults.
@@ -290,3 +290,13 @@ Built with reference to [wfview](https://github.com/wf-group/wfview), [ft8_lib](
 **License:** [GNU GPL v3](LICENSE).
 
 Telemetry delays in FT8/FT4 show a pending indicator before a bounded receive-only connection recovery. Active automation stays highlighted. Confirmed high SWR/ALC remains a latched stop; user stop or close always cancels recovery.
+
+### Log maintenance and diagnostics
+
+The Log screen supports local editing/deletion and ADIF file import on desktop and Cardputer (Tab menu). Edits keep the contact ID and number, refresh the worked-contact filter, and leave remote logs unchanged. Unsent uploads of edited entries pause for review. Imports stay local until you explicitly sync; duplicates are matched and malformed files do not partially import. A later provider sync can restore a locally deleted remote contact.
+
+Export ADI for ASCII-compatible interchange, CSV for spreadsheets, or ADX to preserve international notes. ADI transliterates accents and replaces unsupported characters; the original notes remain intact onboard, in CSV and in ADX. Existing saved ADIF strings are regenerated when exporting or uploading.
+
+FT8/FT4 decoding includes a bounded second pass after subtracting CRC-valid signals, with a session-private callsign hash cache across cycles. It improves some overlapping-signal cases; it does not guarantee recovery of every weak or co-channel station.
+
+See the [radio tester checklist](docs/RADIO_TESTING.md) for compatibility reports and **Copy diagnostics / Export diagnostics**. [Regression CI](https://github.com/unagisan69/ICOMzero/actions/workflows/tests.yml) runs on pushes and pull requests for Linux AMD64/ARM64 and macOS.

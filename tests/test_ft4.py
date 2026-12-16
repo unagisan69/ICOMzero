@@ -99,14 +99,16 @@ class FT4Sequence(unittest.TestCase):
         self.auto.transmitted(p, True)
         return p
 
-    def test_cq_reply_rrr_and_log_use_ft4_timestamps_and_mode(self):
+    def test_cq_reply_rr73_and_log_use_ft4_timestamps_and_mode(self):
         self.auto.start(7047500)
         self.tx(200)
         self.rx(201, "K1ABC W1AW FN31")
         self.tx(202)
         self.rx(203, "K1ABC W1AW R-10")
         self.tx(204)
+        self.assertEqual(len(self.saved), 1)
         self.rx(205, "K1ABC W1AW RR73")
+        self.assertTrue(self.seq.prepare_ack())
         self.assertEqual(self.tx(206)[2], "W1AW K1ABC 73")
         self.assertEqual(len(self.saved), 1)
         q = self.saved[0]
@@ -157,6 +159,7 @@ class FT4Sequence(unittest.TestCase):
         self.assertEqual(self.tx(202)[2], "W1AW K1ABC -12")
         self.rx(203, "K1ABC W1AW -10")
         self.tx(204)
+        self.assertEqual(len(self.saved), 0)
         self.rx(205, "K1ABC W1AW RR73")
         self.assertEqual(self.tx(206)[2], "W1AW K1ABC 73")
         self.assertEqual(len(self.saved), 1)

@@ -82,17 +82,17 @@ class AutoTests(unittest.TestCase):
         self.send(106)
         self.assertEqual(self.auto.cq_count, 1)
 
-    def test_rrr_retries_full_allowance_for_hunted_station(self):
+    def test_hunted_station_finishes_on_completed_rr73_without_73_reply(self):
         self.send(100)
         self.receive(101, "K1ABC W1AW FN31")
         self.send(102)
         self.receive(103, "K1ABC W1AW R-10")
         self.auto.hunt_waiting = True
-        for slot in (104, 106, 108, 110):
-            pending = self.send(slot)
-            self.assertEqual(pending[2], "W1AW K1ABC RRR")
-        self.assertEqual(self.saved, [])
-        self.receive(111, "K1ABC W1AW 73")
+        pending = self.send(104)
+        self.assertEqual(pending[2], "W1AW K1ABC RR73")
+        self.assertEqual(len(self.saved), 1)
+        self.assertTrue(self.auto.active)
+        self.receive(105, "K1ABC W1AW 73")
         self.assertEqual(len(self.saved), 1)
 
     def test_repeat_73_preserves_new_contact_without_logging_again(self):

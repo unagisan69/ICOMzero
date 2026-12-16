@@ -9,11 +9,11 @@ FT8_SOURCES += $(wildcard vendor/ft8_lib/fft/*.c)
 .PHONY: package package-desktop check test decoder
 decoder: $(DECODER) build/icomzero-ft8-encode
 
-$(DECODER): native/ft8_decode.c $(FT8_SOURCES) $(wildcard vendor/ft8_lib/ft8/*.h vendor/ft8_lib/fft/*.h vendor/ft8_lib/common/*.h)
+$(DECODER): native/ft8_decode.c native/gfsk.h $(FT8_SOURCES) $(wildcard vendor/ft8_lib/ft8/*.h vendor/ft8_lib/fft/*.h vendor/ft8_lib/common/*.h)
 	mkdir -p build
 	$(CC) -O3 -std=gnu99 -Ivendor/ft8_lib native/ft8_decode.c $(FT8_SOURCES) -lm -o $@
 
-build/icomzero-ft8-encode: native/ft8_encode.c $(FT8_SOURCES)
+build/icomzero-ft8-encode: native/ft8_encode.c native/gfsk.h $(FT8_SOURCES)
 	mkdir -p build
 	$(CC) -O3 -std=gnu99 -Ivendor/ft8_lib native/ft8_encode.c $(FT8_SOURCES) -lm -o $@
 
