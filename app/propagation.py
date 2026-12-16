@@ -12,6 +12,10 @@ import time
 import uuid
 
 from bandplan import band_at
+from runtime import config_directory
+from urllib.request import Request, urlopen
+from urllib.parse import urlencode
+import xml.etree.ElementTree as ET
 
 CALL = re.compile(r"[A-Z0-9]+(?:/[A-Z0-9]+)*")
 GRID = re.compile(r"[A-R]{2}(?:[0-9]{2}(?:[A-X]{2}(?:[0-9]{2})?)?)?")
@@ -131,9 +135,70 @@ def parse_spot(payload, own, now=None):
         return None
 
 
+def parse_history(payload, own, now=None):
+    if (
+        len(payload) > 4 * 1024 * 1024
+        or b"<!DOCTYPE" in payload.upper()
+        or b"<!ENTITY" in payload.upper()
+    ):
+        raise ValueError("Invalid history response")
+    root = ET.fromstring(payload)
+    if root.tag != "receptionReports":
+        raise ValueError("Invalid history response")
+    rows = []
+    for item in root.findall("receptionReport")[:MAX_SPOTS]:
+        a = item.attrib
+        spot = parse_spot(
+            json.dumps(
+                dict(
+                    sc=a.get("senderCallsign"),
+                    rc=a.get("receiverCallsign"),
+                    sl=a.get("senderLocator", ""),
+                    rl=a.get("receiverLocator", ""),
+                    f=a.get("frequency"),
+                    md=a.get("mode"),
+                    rp=a.get("sNR"),
+                    t=a.get("flowStartSeconds"),
+                )
+            ),
+            own,
+            now,
+        )
+        if spot is not None:
+            rows.append(spot)
+    return rows
+
+
+def fetch_history(call):
+    query = urlencode(
+        dict(
+            callsign=call,
+            flowStartSeconds=-MAX_AGE,
+            rptlimit=MAX_SPOTS,
+            rronly=1,
+            noactive=1,
+        )
+    )
+    request = Request(
+        "https://retrieve.pskreporter.info/query?" + query,
+        headers={"User-Agent": "ICOMzero-map"},
+    )
+    with urlopen(request, timeout=10) as response:
+        if not response.url.startswith("https://"):
+            raise ValueError("Insecure history response")
+        payload = response.read(4 * 1024 * 1024 + 1)
+    return parse_history(payload, call)
+
+
 class Reports:
-    def __init__(self, cache=None, client_factory=None):
+    def __init__(self, cache=None, client_factory=None, history_fetcher=None):
         self.lock = threading.RLock()
+        self.save_lock = threading.Lock()
+        self.history_changed = threading.Event()
+        self.history_worker = None
+        self.history_fetcher = history_fetcher or fetch_history
+        self.last_history = {}
+        self.history_status = ""
         self.spots = OrderedDict()
         self.revision = 0
         self.status = "Open Map to connect"
@@ -142,14 +207,20 @@ class Reports:
         self.changed = threading.Event()
         self.worker = None
         self.client_factory = client_factory
-        root = (
-            Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
-            / "icomzero"
-        )
-        self.cache = Path(cache) if cache else root / "map-spots.json"
+        self.cache = Path(cache) if cache else config_directory() / "map-spots.json"
         self.decode_key = None
         self.grids = OrderedDict()
         self._load()
+
+    @property
+    def status(self):
+        return self._status + (
+            " · " + self.history_status if self.history_status else ""
+        )
+
+    @status.setter
+    def status(self, value):
+        self._status = value
 
     def configure(self, call, grid):
         identity = (callsign(call), str(grid).upper())
@@ -159,12 +230,18 @@ class Reports:
                 self.decode_key = None
                 self.grids.clear()
                 self.changed.set()
+                self.history_changed.set()
                 self.revision += 1
             if self.worker is None and identity[0] and not self.stop.is_set():
                 self.worker = threading.Thread(
                     target=self._run, daemon=True, name="icomzero-map"
                 )
                 self.worker.start()
+            if self.history_worker is None and identity[0] and not self.stop.is_set():
+                self.history_worker = threading.Thread(
+                    target=self._history_run, daemon=True, name="icomzero-map-history"
+                )
+                self.history_worker.start()
             if not identity[0]:
                 self.status = "Set your callsign in Settings"
 
@@ -244,7 +321,15 @@ class Reports:
             if self.cache.stat().st_size > 2_000_000:
                 return
             now = time.time()
-            for item in json.loads(self.cache.read_text())[:MAX_SPOTS]:
+            cached = json.loads(self.cache.read_text())
+            if isinstance(cached, dict):
+                self.last_history = {
+                    k: float(v)
+                    for k, v in cached.get("history_attempts", {}).items()
+                    if callsign(k) and now - 300 <= float(v) <= now
+                }
+                cached = cached.get("spots", [])
+            for item in cached[:MAX_SPOTS]:
                 spot = Spot(**item)
                 if now - MAX_AGE <= spot.stamp <= now + 300:
                     self.add(spot)
@@ -252,6 +337,10 @@ class Reports:
             return
 
     def _save(self):
+        with self.save_lock:
+            self._write_cache()
+
+    def _write_cache(self):
         try:
             with self.lock:
                 values = [
@@ -263,10 +352,45 @@ class Reports:
             tmp = self.cache.with_suffix(".tmp")
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as f:
-                json.dump(values, f, separators=(",", ":"))
+                json.dump(
+                    dict(spots=values, history_attempts=self.last_history),
+                    f,
+                    separators=(",", ":"),
+                )
             os.replace(tmp, self.cache)
         except OSError:
             pass
+
+    def _history_run(self):
+        while not self.stop.is_set():
+            self.history_changed.clear()
+            call = self.identity[0]
+            now = time.time()
+            due = self.last_history.get(call, 0) + 300 - now
+            if not call or due > 0:
+                self.history_changed.wait(min(300, max(1, due)) if call else 2)
+                continue
+            # Persist attempts too: restarts/errors must not hammer the API.
+            self.last_history = {
+                k: v for k, v in self.last_history.items() if now - v < 300
+            }
+            self.last_history[call] = now
+            self._save()
+            self.history_status = "Loading recent reports…"
+            try:
+                rows = self.history_fetcher(call)
+                if self.stop.is_set():
+                    break
+                if call == self.identity[0]:
+                    for spot in rows:
+                        self.add(spot)
+                    self.history_status = f"History: {len(rows)} reports loaded"
+                    self._save()
+            except Exception as error:
+                self.history_status = (
+                    "History unavailable (" + type(error).__name__ + "); retry in 5m"
+                )
+            self.history_changed.wait(300)
 
     def _run(self):
         delay, saved = 5, time.monotonic()
@@ -330,6 +454,9 @@ class Reports:
     def close(self):
         self.stop.set()
         self.changed.set()
+        self.history_changed.set()
+        if self.history_worker:
+            self.history_worker.join(timeout=0.5)
         if self.worker:
             self.worker.join(timeout=2)
         else:

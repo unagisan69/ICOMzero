@@ -9,14 +9,25 @@ from unittest.mock import Mock, patch
 
 from ft8 import Message
 from map_view import draw_map, route, compact_key
-from propagation import MapState, Reports, Spot, distance, locator, parse_spot, topics
+from propagation import (
+    MapState,
+    Reports,
+    Spot,
+    distance,
+    locator,
+    parse_spot,
+    topics,
+    parse_history,
+)
 
 
 class ReceptionMap(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.reports = Reports(cache=Path(self.tmp.name) / "spots.json")
+        self.reports = Reports(
+            cache=Path(self.tmp.name) / "spots.json", history_fetcher=lambda _: []
+        )
         self.reports.identity = ("K1ABC", "FN42AB")
         self.now = time.time()
 
@@ -52,6 +63,55 @@ class ReceptionMap(unittest.TestCase):
             self.assertIsNone(parse_spot(json.dumps(data), "K1ABC", self.now))
         self.assertEqual(topics("EA/K1ABC/P")[0], "pskr/filter/v2/+/+/EA.K1ABC.P/#")
         self.assertEqual(topics("K1ABC/#"), ())
+
+    def test_history_xml_loads_own_call_both_directions_and_deduplicates_live(self):
+        xml = f'<receptionReports><receptionReport senderCallsign="K1ABC" receiverCallsign="W1AW" senderLocator="FN42AB" receiverLocator="FN31" frequency="14075000" mode="FT8" sNR="-12" flowStartSeconds="{self.now}"/><receptionReport senderCallsign="W2ZZ" receiverCallsign="K1ABC" senderLocator="EM85" receiverLocator="FN42" frequency="7074000" mode="FT8" flowStartSeconds="{self.now}"/></receptionReports>'.encode()
+        rows = parse_history(xml, "K1ABC", self.now)
+        self.assertEqual(len(rows), 2)
+        for row in rows:
+            self.reports.add(row)
+        self.reports.add(parse_spot(self.payload(), "K1ABC", self.now))
+        self.assertEqual(len(self.reports.spots), 2)
+        self.assertEqual(len(self.reports.snapshot(source="I heard")), 1)
+        self.assertEqual(
+            len(draw_map(304, 104, MapState(self.reports, "K1ABC", "FN42"), rows)[1]), 2
+        )
+        for invalid in (
+            b"<!DOCTYPE x><receptionReports/>",
+            b"<error/>",
+            b"x" * (4 * 1024 * 1024 + 1),
+        ):
+            with self.assertRaises(ValueError):
+                parse_history(invalid, "K1ABC")
+
+    def test_history_load_is_background_and_attempt_limit_survives_restart(self):
+        entered, release = threading.Event(), threading.Event()
+
+        def history(call):
+            entered.set()
+            release.wait(2)
+            return [parse_spot(self.payload(), call, self.now)]
+
+        r = self.reports
+        r.history_fetcher = history
+        with patch.object(r, "_run", return_value=None):
+            started = time.monotonic()
+            r.configure("K1ABC", "FN42AB")
+            self.assertLess(time.monotonic() - started, 0.1)
+            self.assertTrue(entered.wait(1))
+            release.set()
+            deadline = time.monotonic() + 1
+            while not r.spots and time.monotonic() < deadline:
+                time.sleep(0.01)
+            self.assertEqual(len(r.snapshot()), 1)
+        r.close()
+        other = Reports(cache=r.cache, history_fetcher=Mock())
+        self.assertIn("K1ABC", other.last_history)
+        with patch.object(other, "_run", return_value=None):
+            other.configure("K1ABC", "FN42AB")
+            time.sleep(0.03)
+            other.history_fetcher.assert_not_called()
+        other.close()
 
     def test_dedup_direction_band_mode_and_expiry(self):
         p = parse_spot(self.payload(), "K1ABC", self.now)

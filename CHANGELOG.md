@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.29.3 — unreleased
+
+- Verify Mac time against three independent sources in parallel and require two precise agreeing measurements inside the existing 250 ms error budget. Ignore an isolated noisy source when two agree; retain clock-jump, expiry and genuine disagreement stops. Refresh in the background about every 45 seconds so a slow time server cannot block station control.
+- Load up to 24 hours of PSK Reporter history when Map opens, alongside the live MQTT feed. Fetch in a separate worker no more than once per five minutes per callsign, persist attempt limits and reports, deduplicate history/live data, and use the native private config location on macOS. Clarify that the displayed count represents stations after band/mode/time filtering.
+
 ## 0.29.2 — 2026-12-15 — Apple Silicon macOS preview
 
 - Publish the first Apple Silicon macOS 26+ preview DMG on GitHub. Mac updates select published Mac assets, including previews, while Linux/Cardputer keep their stable release channel. The Mac preview is ad-hoc signed and not notarized.

@@ -85,6 +85,59 @@ class MacClock(unittest.TestCase):
                 self.assertNotIn("-s", command)
                 self.assertLessEqual(run.call_args.kwargs["timeout"], 3)
 
+    def test_two_precise_sources_reject_one_noisy_outlier(self):
+        from macos_clock import SERVERS
+
+        def query(command, **kwargs):
+            value = (
+                b"+0.070 +/- 0.600 source"
+                if command[-1] == SERVERS[0]
+                else b"+0.076 +/- 0.018 source"
+            )
+            return subprocess.CompletedProcess([], 0, value)
+
+        with patch("macos_clock.subprocess.run", side_effect=query):
+            self.assertTrue(health()[0])
+
+    def test_disagreeing_or_genuinely_bad_sources_block(self):
+        from macos_clock import SERVERS
+
+        for offsets in ((0.3, 0.31, 0.32), (0.1, -0.1, 0.4)):
+
+            def query(command, **kwargs):
+                value = f"{offsets[SERVERS.index(command[-1])]:+.3f} +/- 0.001 source".encode()
+                return subprocess.CompletedProcess([], 0, value)
+
+            with patch("macos_clock.subprocess.run", side_effect=query):
+                self.assertFalse(health()[0])
+
+    def test_clock_monitor_does_not_block_control_or_repeat_network_queries(self):
+        import threading, time
+        from macos_clock import ClockMonitor
+
+        entered, release = threading.Event(), threading.Event()
+
+        def query():
+            entered.set()
+            release.wait(2)
+            import macos_clock
+
+            macos_clock._sample = (time.time(), time.monotonic(), 0.1)
+            return True, "Clock verified"
+
+        with patch("macos_clock.health", side_effect=query) as run:
+            monitor = ClockMonitor()
+            started = time.monotonic()
+            self.assertFalse(monitor.check()[0])
+            self.assertLess(time.monotonic() - started, 0.1)
+            self.assertTrue(entered.wait(1))
+            monitor.check()
+            run.assert_called_once()
+            release.set()
+            monitor.worker.join(1)
+            self.assertTrue(monitor.check()[0])
+            run.assert_called_once()
+
     def test_unavailable_time_does_not_claim_synchronized(self):
         with patch(
             "macos_clock.subprocess.run",

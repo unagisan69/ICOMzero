@@ -114,8 +114,8 @@ def _clock_query(command):
 def clock_health():
     from runtime import is_macos
     if is_macos():
-        from macos_clock import health
-        return health()
+        from macos_clock import monitor_health
+        return monitor_health()
     # Never retry an explicit negative health report or reuse an old result.
     unavailable = "Clock sync could not be verified"
     sync = _clock_query(["timedatectl", "show", "-p", "NTPSynchronized", "--value"])

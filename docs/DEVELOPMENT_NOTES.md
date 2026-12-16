@@ -109,3 +109,25 @@ three architecture/platform packages plus checksums. Focused verification passed
 checks. This was focused validation, not a rerun of the entire suite.
 No device installation, radio connection, transmission or new release is
 part of this source-sync operation.
+
+
+## Clock/map reliability follow-up (0.29.3 development)
+
+- macOS timing now requires two precise agreeing SNTP sources from Apple,
+  Cloudflare and Google. Network queries run in a daemon worker about every
+  45 seconds; station checks return immediately. Keep the 250 ms error budget,
+  two-minute bounded holdover and continuity guards. One noisy source can be
+  rejected only when two safe sources agree; genuine disagreement blocks TX.
+- Shared Map code loads recent PSK Reporter XML history in its own worker and
+  retains live MQTT. History refresh attempts are limited to one per five minutes
+  per callsign, including failures/restarts, with private persistent cache data.
+  The XML parser shares spot validation/dedup with MQTT and bounds response size.
+  Map cache paths now use runtime.config_directory(), including native Mac paths.
+- Validation passed 488 shared/platform plus 16 Mac tests. The installed Mac map
+  displayed 231 stations after history loading, with no radio session. Actual
+  background time verification agreed around +81 ms; cached checks took 0.03 ms.
+- The Mac development app is installed in /Applications. The Cardputer's older
+  0.27.2 install received only propagation.py, map_view.py and runtime.py as a
+  reversible map hotfix, with originals in /var/backups/icomzero-map-0.29.3.
+  Do not describe that device as a full 0.29.3 package installation. uConsole
+  was unreachable at its hostname and saved IP during this validation.
