@@ -131,3 +131,21 @@ part of this source-sync operation.
   reversible map hotfix, with originals in /var/backups/icomzero-map-0.29.3.
   Do not describe that device as a full 0.29.3 package installation. uConsole
   was unreachable at its hostname and saved IP during this validation.
+
+
+## Explicit highlighted calls (0.29.4 development)
+
+- Call Selected is a distinct desktop FT8/FT4 footer button and compact Tab menu
+  action. Enter invokes it for the highlighted decode. CQ responses start with
+  the operator callsign/grid; recent addressed messages still use sequence-aware
+  continuation, opposite-period timing and Auto audio offset selection.
+- Manual calls/replies no longer consult the previously-worked discovery filter.
+  Automatic hunting retains its eligibility checks; normal RF/clock/readiness
+  and recent-decode checks still apply to the explicit selection.
+- Passed 492 shared/platform plus 16 Mac tests, including controller/menu CQ
+  routing. Two targeted tests passed against the Cardputer's installed modules
+  using mock radio I/O. Its native menu/entrypoint and station dispatcher received
+  a reversible hotfix; backups are in /var/backups/icomzero-call-selected-0.29.4.
+- The Mac app was armed in Auto CQ, so the signed/verified 0.29.4 development
+  bundle was staged in the private Application Support/ICOMzero/staged folder.
+  Installation awaits the user closing the active app. No RF was initiated.

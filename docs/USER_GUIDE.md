@@ -217,6 +217,16 @@ The Icom LAN and Kenwood KNS/RTP implementations were developed using [wfview](h
 With the default radio port settings, forward **UDP 50001** (control), **UDP 50002** (serial/CAT) and **UDP 50003** (audio) to the radio’s reserved LAN address, preserving the same external/internal port numbers. Spectrum data travels over CAT in ICOMzero; a separate scope-port forward is not used. Set the radio’s default gateway correctly, enable Network Control and use your public IP or hostname in the Remote radio profile. A routed VPN is an alternative to forwarding the radio ports. See the [Icom basic manual, Network settings](https://www.icomeurope.com/wp-content/uploads/2026/02/IC-7300MK2_ENG_IM_Basic_1.pdf).
 
 
+**Call Selected:** highlight a received CQ or message and choose **Call Selected**
+(desktop button or Cardputer Tab menu), or press Enter. A CQ starts an addressed
+response with your callsign and grid; a message involving your callsign continues
+at its report/acknowledgment stage. Auto audio frequency follows the selected
+station and TX uses the opposite period. An explicit manual choice can call a
+previously worked station regardless of the hide-worked preference. Choose a
+recent received decode; local TX and unrelated third-party exchanges are rejected.
+The highlight clears and the list follows newest after invocation. **Reply / continue**
+remains available on desktop for continuing an exchange.
+
 ## FT4
 
 Choose **FT4** on the Cardputer main menu. On uConsole, use the separate **FT8** or **FT4** sidebar tab. FT4 supports all the same operating actions: receive, manual CQ and replies, Auto CQ, Auto CQ POTA, POTA Hunt, caller queues, logging/sync, audio-frequency selection, identity settings and TX protection. Switching protocols stops TX and discards old capture/sequence state; it never re-arms automation. If the dial is not an FT4 default, select a band before receiving/tuning.

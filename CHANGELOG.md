@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.4 — unreleased
+
+- Add Call Selected to desktop FT8/FT4 and the Cardputer decode menu. Enter invokes the highlighted call: CQ responses send the operator’s callsign/grid on the opposite period and follow the selected audio offset; addressed exchanges retain sequence-aware continuation. Explicit manual calls/replies are no longer rejected by the previously-worked discovery filter. Clear the highlight and follow newest after invoking the action.
+
 ## 0.29.3 — unreleased
 
 - Verify Mac time against three independent sources in parallel and require two precise agreeing measurements inside the existing 250 ms error budget. Ignore an isolated noisy source when two agree; retain clock-jump, expiry and genuine disagreement stops. Refresh in the background about every 45 seconds so a slow time server cannot block station control.
