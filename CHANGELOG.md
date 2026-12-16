@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — audit follow-up
+## 0.30.0 — 2026-12-16
 
 - Accept AM, RTTY and RTTY-R mode commands on Icom, alongside the existing modes.
 - Send RR73 after an R-report and record the contact after successful, confirmed TX completion without requiring a final 73. Failed/interrupted TX does not log. Keep late 73 acknowledgments and duplicate protection.

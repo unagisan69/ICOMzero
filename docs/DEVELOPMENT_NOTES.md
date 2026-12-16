@@ -151,7 +151,7 @@ part of this source-sync operation.
   After the operator stopped TX, 0.29.4 was installed in /Applications and
   bundle/helper checks passed. No RF was initiated.
 
-## Audit follow-up (unreleased, 2026-12-16)
+## Audit follow-up (0.30.0, 2026-12-16)
 
 - Icom mode dispatch accepts 0/1/2/3/4/5/7/8, adding AM/RTTY/RTTY-R. This fixes the transport whitelist; profile/RF hardware validation remains separate.
 - The internal `rrr` stage now sends RR73. Only successful completion (including the existing confirmed return-to-RX requirement) records this terminal message. An incoming final 73 is no longer required. Received RRR/RR73 still gets 73; repeated acknowledgments do not duplicate the log. Keep the legacy internal stage name for session journals/state compatibility.
@@ -163,3 +163,5 @@ part of this source-sync operation.
 - Desktop log widgets/dialogs are extracted into `desktop_log.py` and colors into `desktop_theme.py`; compact log already lives in `log_ui.py`. Remaining desktop radio/digital screens and `app/icomzero` still need incremental extraction rather than a large unrelated rewrite.
 - Push/PR CI covers native Linux AMD64/ARM64 and Mac regressions without radio hardware. `diagnostics.py` uses an allow-list; never add raw profiles, error bodies, logs, credentials, addresses or station identity. See `docs/RADIO_TESTING.md` for the hardware checklist. Cardputer export identifies the configured model; it is not an active-session capture.
 - Mac title is simply `ICOMzero · VERSION`. Removing the title suffix does not change signing/notarization or platform support. Native Tk smoke validation used isolated disposable settings and no radio connection.
+
+- Release validation: 523 regressions passed locally and on native Linux AMD64/ARM64 and macOS CI. Native Tk log/edit/title/diagnostics smoke passed with disposable settings, without radio I/O.
