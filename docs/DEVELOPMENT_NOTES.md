@@ -166,3 +166,12 @@ part of this source-sync operation.
 
 - Release validation: 523 regressions passed locally and on native Linux AMD64/ARM64 and macOS CI. Native Tk log/edit/title/diagnostics smoke passed with disposable settings, without radio I/O.
 - Final Debian package verification caught an omitted explicit module list before publication/installation. `packaging/stage.sh` now installs `app/*.py` plus explicitly selected datasets. A Linux integration test runs the real staging script, compares every source module and imports the newly extracted screens/log backend from the staged tree. Mac bundling already discovers all Python modules and was unaffected.
+
+## 0.30.0 installation and publication (2026-12-16)
+
+- PR #36 merged; GitHub release v0.30.0 includes Cardputer ARM64, desktop ARM64/AMD64, Apple Silicon DMG and a combined SHA256SUMS. Release commit includes the complete Debian module-staging fix. All uploaded asset digests were compared with the local artifacts.
+- Release source passed 524 tests on Linux, including the real staged-package integration; Mac runs the same suite with only that GNU-install-specific test skipped. The earlier 523-regression suite also passed fully on all three CI platforms.
+- /Applications/ICOMzero.app is now 0.30.0. The previous bundle was backed up privately under Application Support/ICOMzero/app-backups; settings and logs were preserved. Signature, bundle/helper and DMG checks passed.
+- mesh.local received the complete 0.30.0 Cardputer package, replacing dpkg's old 0.27.2 plus hotfix installation. No active app was interrupted. Offline native decoding recovered both overlapping synthetic stations in about 0.634 s (FT8) and 0.585 s (FT4), without radio/network I/O. These measurements are not live crowded-band/RF validation.
+- uConsole was unreachable at clockworkpi.local and 192.168.1.87, so its installation remains pending. The native desktop ARM64 release asset is available for its updater.
+- Official AppBuilder publication created CardputerZero/packages PR #1681, which passed validation and merged automatically. The global and China app-store catalogs and APT index all verified 0.30.0 with the exact package checksum; deployment completed successfully.
