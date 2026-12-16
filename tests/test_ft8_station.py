@@ -370,7 +370,7 @@ class UserInterface(unittest.TestCase):
             os.close(read)
             os.close(write)
         self.assertEqual(len(starts), 1)
-        reply = next(args for args, _ in actions if args[0] == "reply")
+        reply = next(args for args, _ in actions if args[0] == "call_selected")
         self.assertEqual(reply[1], rows[19])
         self.assertTrue(any(args[0] == "cq" for args, _ in actions))
         self.assertTrue(any(args[0] == "tune" for args, _ in actions))

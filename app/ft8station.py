@@ -114,8 +114,8 @@ def _clock_query(command):
 def clock_health():
     from runtime import is_macos
     if is_macos():
-        from macos_clock import health
-        return health()
+        from macos_clock import monitor_health
+        return monitor_health()
     # Never retry an explicit negative health report or reuse an old result.
     unavailable = "Clock sync could not be verified"
     sync = _clock_query(["timedatectl", "show", "-p", "NTPSynchronized", "--value"])
@@ -379,7 +379,7 @@ class Station:
 
     def action(self, action, value=None, dial=7074000):
         if (
-            action in ("cq", "reply", "auto_cq", "auto_cq_pota", "pota_hunt")
+            action in ("cq", "reply", "call_selected", "auto_cq", "auto_cq_pota", "pota_hunt")
             and self.tuning
         ):
             self.status = "Wait for automatic tuning"
@@ -396,7 +396,7 @@ class Station:
             self.active = False
             self.tuning = False
             self.status = "Transmit stopped"
-        elif action in ("cq", "reply", "auto_cq", "auto_cq_pota", "pota_hunt"):
+        elif action in ("cq", "reply", "call_selected", "auto_cq", "auto_cq_pota", "pota_hunt"):
             self.active = True
 
     def run(self):
@@ -526,13 +526,9 @@ class Station:
                         )
                     elif action == "cq":
                         self.sequence.cq(dial)
-                    elif action == "reply":
-                        from ft8qso import call_fields
-
-                        if self.previously_worked(call_fields(value)[0], dial):
-                            raise ValueError(
-                                "Already worked " + self.protocol.name + " on this band"
-                            )
+                    elif action in ("reply", "call_selected"):
+                        # Worked filtering is a discovery preference. An explicit
+                        # operator selection may call a worked station or resume it.
                         self.sequence.reply(value, dial, self.decoder.snapshot()[0])
                     self.receiver.command(
                         "ft8_power", int(self.sequence.settings["tx_power_w"])

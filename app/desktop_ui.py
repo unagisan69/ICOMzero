@@ -1200,13 +1200,16 @@ class DesktopApp:
         )
         self.decode_tree.tag_configure("alternate", background="#14232d")
         self.decode_tree.bind(
-            "<Return>", lambda _: self.safe(lambda: self.ft8_action("reply")) or "break"
+            "<Return>", lambda _: self.safe(lambda: self.ft8_action("call_selected")) or "break"
         )
         self.decode_tree.bind("<Down>", self.decode_down)
         self.decode_tree.bind("<Up>", self.decode_up)
         self.decode_tree.bind("<Control-End>", lambda _: self.follow_decodes())
         footer = ttk.Frame(frame)
         footer.pack(fill="x", pady=(8, 0))
+        self.button(footer, "Call Selected", lambda: self.ft8_action("call_selected")).pack(
+            side="left", padx=(0, 6)
+        )
         self.button(footer, "Reply / continue", lambda: self.ft8_action("reply")).pack(
             side="left"
         )
@@ -1251,9 +1254,9 @@ class DesktopApp:
         return self.decode_rows.get(selected[0]) if selected else None
 
     def ft8_action(self, action):
-        message = self.selected_decode() if action == "reply" else None
-        if action == "reply" and message is None:
-            raise ValueError("Select a received decode to reply")
+        message = self.selected_decode() if action in ("reply", "call_selected") else None
+        if action in ("reply", "call_selected") and message is None:
+            raise ValueError("Select a received CQ or message first")
         if (
             action in ("auto_cq", "auto_cq_pota", "pota_hunt")
             and self.sessions.station
@@ -1263,7 +1266,7 @@ class DesktopApp:
             self.sessions.stop_tx()
             return
         self.sessions.action(action, message)
-        if action == "reply":
+        if action in ("reply", "call_selected"):
             self.follow_decodes()
 
     def follow_decodes(self):

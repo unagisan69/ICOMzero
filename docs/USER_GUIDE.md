@@ -217,6 +217,16 @@ The Icom LAN and Kenwood KNS/RTP implementations were developed using [wfview](h
 With the default radio port settings, forward **UDP 50001** (control), **UDP 50002** (serial/CAT) and **UDP 50003** (audio) to the radio’s reserved LAN address, preserving the same external/internal port numbers. Spectrum data travels over CAT in ICOMzero; a separate scope-port forward is not used. Set the radio’s default gateway correctly, enable Network Control and use your public IP or hostname in the Remote radio profile. A routed VPN is an alternative to forwarding the radio ports. See the [Icom basic manual, Network settings](https://www.icomeurope.com/wp-content/uploads/2026/02/IC-7300MK2_ENG_IM_Basic_1.pdf).
 
 
+**Call Selected:** highlight a received CQ or message and choose **Call Selected**
+(desktop button or Cardputer Tab menu), or press Enter. A CQ starts an addressed
+response with your callsign and grid; a message involving your callsign continues
+at its report/acknowledgment stage. Auto audio frequency follows the selected
+station and TX uses the opposite period. An explicit manual choice can call a
+previously worked station regardless of the hide-worked preference. Choose a
+recent received decode; local TX and unrelated third-party exchanges are rejected.
+The highlight clears and the list follows newest after invocation. **Reply / continue**
+remains available on desktop for continuing an exchange.
+
 ## FT4
 
 Choose **FT4** on the Cardputer main menu. On uConsole, use the separate **FT8** or **FT4** sidebar tab. FT4 supports all the same operating actions: receive, manual CQ and replies, Auto CQ, Auto CQ POTA, POTA Hunt, caller queues, logging/sync, audio-frequency selection, identity settings and TX protection. Switching protocols stops TX and discards old capture/sequence state; it never re-arms automation. If the dial is not an FT4 default, select a band before receiving/tuning.
@@ -263,6 +273,6 @@ On uConsole select **Map** (Ctrl+5). On Cardputer open **Map** in the launcher, 
 | **Tab / Esc** | Return from Map; digital session continues |
 | **Space** | Stop digital TX while in Map |
 
-On uConsole use the native filter dropdowns, arrow keys to select stations, or click a marker/table row. Map drawing is limited to 250 recent paths, with up to 500 report rows; the bounded private cache retains up to 3,000 spots from the past day. Offline maps and cached/local reports remain available when the feed is unavailable. Live collection starts when Map is first opened and continues until its containing session/app closes; it does not download a historical PSK Reporter database snapshot. Receiver uploads may be delayed. Absence of reports does not prove absence of reception.
+On uConsole use the native filter dropdowns, arrow keys to select stations, or click a marker/table row. Map drawing is limited to 250 recent paths, with up to 500 report rows; the bounded private cache retains up to 3,000 spots from the past day. Offline maps and cached/local reports remain available when the feed is unavailable. Opening Map loads up to 24 hours of recent PSK Reporter history in a separate worker, then refreshes history no more than once every five minutes per callsign. Attempts and cached reports survive restarts. Live collection starts when Map is first opened and continues until its containing session/app closes; history and live reports are deduplicated. Station counts reflect the selected direction, band, mode and time window, rather than the website’s total raw-report count. Receiver uploads may be delayed. Absence of reports does not prove absence of reception.
 
 Data: [PSK Reporter by Philip Gladstone](https://pskreporter.info/), [live MQTT feed by Tom Fanning M0LTE](https://www.mqtt.pskreporter.info/). One TLS connection subscribes only to the configured callsign's sent/received reports; reconnects use backoff. No account/API key is needed. ICOMzero does not upload decodes to the service. Background map data: [Natural Earth, public domain](https://www.naturalearthdata.com/about/terms-of-use/).

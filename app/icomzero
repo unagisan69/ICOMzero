@@ -1430,6 +1430,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
         "Auto CQ POTA",
         "Bands",
         "Call CQ",
+        "Call Selected",
         "Settings",
         "Stop Transmit",
         "Logging",
@@ -1984,6 +1985,15 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                                     station.action("cq", dial=dial)
                                     notify("Calling CQ on next transmit period")
                                 panel = None
+                            elif action == "Call Selected":
+                                selected = history.current()
+                                if selected is None:
+                                    notify("Select a decode with F / X")
+                                else:
+                                    station.action("call_selected", selected, dial)
+                                    history.follow_bottom()
+                                    notify("Calling selected station")
+                                    panel = None
                             elif action == "Auto CQ":
                                 if getattr(station, "auto_active", False) and getattr(station, "automation_label", "AUTO") == "AUTO":
                                     stop_tx()
@@ -2130,7 +2140,7 @@ def ft8_ui(lcd, keyboard, mode="FT8"):
                     if message is None:
                         notify("Select a decode with F / X")
                     else:
-                        station.action("reply", message, dial)
+                        station.action("call_selected", message, dial)
                         history.follow_bottom()
                         held = None
                         notify("Answering " + message.text)

@@ -369,12 +369,12 @@ class DesktopMap:
                 text=(
                     "Select a station or map marker"
                     if rows
-                    else "Reports appear as stations upload them; no report does not imply no reception."
+                    else "Loading recent history and live reports; check source, band, mode and time window."
                 )
             )
         distances = [s.km(self.state.call, self.state.grid) or 0 for s in rows]
         self.summary.configure(
-            text=f"{len(rows)} reports   ·   {max(distances, default=0):,} km furthest"
+            text=f"{len(rows)} stations   ·   {max(distances, default=0):,} km furthest"
         )
         self.status.configure(
             text=(

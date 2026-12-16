@@ -71,7 +71,7 @@ Desktop testing on Kubuntu with KDE Plasma included HiDPI scaling, internal micr
 
 ### On macOS (Apple Silicon preview)
 
-Download the [macOS 0.29.2 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.29.2),
+Download the [macOS 0.29.4 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.29.4),
 open it and drag **ICOMzero.app** to Applications. Requires **Apple Silicon and
 macOS 26 or later**. The preview includes native audio, Mac keyboard shortcuts,
 Liquid Glass/tinted icons, and the shared Radio, CW, FT8, FT4, Map, Log and Settings views.
@@ -87,7 +87,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.28.2-1_arm64.deb
+sudo apt install ./icomzero_0.29.4-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)

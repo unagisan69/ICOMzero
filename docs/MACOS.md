@@ -1,9 +1,9 @@
 # Apple Silicon macOS preview
 
 The macOS port is part of the main ICOMzero repository. It reuses the desktop
-interface and radio/CW/FT8/FT4/map/log engines. The first public build is the
-[0.29.2 Apple Silicon preview](https://github.com/unagisan69/ICOMzero/releases/tag/v0.29.2).
-It is a GitHub prerelease, not a Mac App Store submission.
+interface and radio/CW/FT8/FT4/map/log engines. The current build is the
+[0.29.4 Apple Silicon preview](https://github.com/unagisan69/ICOMzero/releases/tag/v0.29.4).
+It is distributed through GitHub, not the Mac App Store.
 
 ## Run the preview
 
@@ -12,7 +12,7 @@ the Python/Tk framework used on the test Mac. Intel and earlier macOS versions
 have not been packaged or validated. A wider deployment target requires a
 compatible Python/Tk build, not just changing the bundle's minimum-version text.
 
-- Download `ICOMzero_0.29.2_macos_arm64.dmg` and `SHA256SUMS` from the release.
+- Download `ICOMzero_0.29.4_macos_arm64.dmg` and `SHA256SUMS` from the release.
   Run `shasum -a 256 -c SHA256SUMS` in the download folder to verify the DMG.
   Open the DMG, drag **ICOMzero.app** to Applications, and launch that installed copy.
   The existing local test install is named `ICOMzero Preview.app`.
@@ -37,7 +37,10 @@ compatible Python/Tk build, not just changing the bundle's minimum-version text.
 
 ## Clock and update behavior
 
-FT8/FT4 timing uses a bounded, read-only `/usr/bin/sntp` query to `time.apple.com`.
+FT8/FT4 timing uses bounded, read-only `/usr/bin/sntp` queries to Apple, Cloudflare
+and Google time servers. Two precise measurements must agree inside the 250 ms
+error budget. Queries run in parallel in a background worker about every 45 seconds;
+a single slow/noisy server cannot block station control or override two agreeing sources.
 The app does not set or slew the Mac clock. It requires a finite offset plus
 reported uncertainty within **250 ms**; unavailable or invalid time verification
 blocks TX unless a verified sample is at most two minutes old and its error,
@@ -97,7 +100,7 @@ presence and enumerates capture hardware without recording or connecting.
 
 ## Validation so far
 
-The regression checks passed: 486 shared/platform tests and 13 native Mac
+The regression checks passed: 488 shared/platform tests and 16 native Mac
 backend tests. On the user's Apple Silicon Mac (macOS 26.7.3): source UI launch, all seven tabs,
 microphone enumeration, orderly close, Core Audio playback, native FT8 and FT4
 encode/decode round-trips, read-only clock verification, and standalone bundle

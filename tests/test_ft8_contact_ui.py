@@ -327,7 +327,7 @@ class PowerAndDisplay(unittest.TestCase):
 
 
 class SelectedMenus(unittest.TestCase):
-    def run_menu(self, manual=False, auto=False, pota_cq=False, pota=False, fault=False, initial=7074000, choose=False, sync=False, map_view=False, digital_mode="FT8"):
+    def run_menu(self, manual=False, auto=False, pota_cq=False, pota=False, fault=False, initial=7074000, choose=False, sync=False, map_view=False, digital_mode="FT8", call_selected=False):
         from PIL import Image, ImageFont
 
         module = runpy.run_path(
@@ -406,9 +406,11 @@ class SelectedMenus(unittest.TestCase):
             actions.append((("map_visible", Controller.active, kwargs.get("tx")), {}))
             return Image.new("RGB", (320, 170))
 
-        keys = [33, 15] + ([45] * 8 if manual else [45] * (1 if pota else (2 if pota_cq else (0 if auto else 4)))) + [28]
+        keys = [33, 15] + ([45] * 9 if manual else [45] * (1 if pota else (2 if pota_cq else (0 if auto else 4)))) + [28]
+        if call_selected:
+            keys = [33, 15] + [45] * 5 + [28]
         if sync:
-            keys = [15] + [45] * 5 + [28] + [45] * 8 + [28, 28, 1, 1, 1]
+            keys = [15] + [45] * 6 + [28] + [45] * 8 + [28, 28, 1, 1, 1]
         if initial not in (7074000, 14074000):
             keys = [28, 1] if choose else [15, 1]
         if manual:
@@ -460,6 +462,12 @@ class SelectedMenus(unittest.TestCase):
                 self.assertTrue(visible)
                 self.assertTrue(all(row[1] and row[2]==mode+" armed" for row in visible))
                 self.assertFalse(any(args[0] in ("stop","cq","reply","auto_cq","pota_hunt") for args,_ in actions))
+
+    def test_call_selected_menu_sends_highlighted_decode(self):
+        actions, rows = self.run_menu(call_selected=True)
+        call = next(args for args, _ in actions if args[0] == "call_selected")
+        self.assertEqual(call[1], rows[-1])
+        self.assertFalse(any(args[0] == "cq" for args, _ in actions))
 
     def test_selected_call_cq_routes_to_reply_not_fresh_cq(self):
         actions, rows = self.run_menu()
