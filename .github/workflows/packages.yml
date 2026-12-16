@@ -22,7 +22,7 @@ jobs:
           apt-get install -y build-essential git ca-certificates python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
       - uses: actions/checkout@v4
         with:
-          ref: 54acc216c4d12f48b1dd902eb1985d0c5d38e628
+          ref: 99a46ffe3f7cbf635fdb071a24cc41e16a4a8557
           persist-credentials: false
       - shell: bash
         run: |
