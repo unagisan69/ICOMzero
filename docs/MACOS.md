@@ -13,7 +13,7 @@ have not been packaged or validated. A wider deployment target requires a
 compatible Python/Tk build, not just changing the bundle's minimum-version text.
 
 - Download `ICOMzero_0.29.4_macos_arm64.dmg` and `SHA256SUMS` from the release.
-  Run `shasum -a 256 -c SHA256SUMS` in the download folder to verify the DMG.
+  Run `shasum -a 256 --ignore-missing -c SHA256SUMS` in the download folder to verify the DMG.
   Open the DMG, drag **ICOMzero.app** to Applications, and launch that installed copy.
   The existing local test install is named `ICOMzero Preview.app`.
 - The public preview is **ad-hoc signed, not Developer ID signed or notarized**.
