@@ -341,7 +341,8 @@ class WorkedHistory:
 
     def work(self):
         try:
-            self.seed_local()
+            with self.lock:
+                self.seed_local()
         except (OSError, ValueError, sqlite3.Error):
             self.status = "Local history refresh failed; retry Sync Log"
         while not self.closed.is_set():

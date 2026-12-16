@@ -12,6 +12,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 
@@ -127,7 +128,7 @@ def request(url, data, form=False):
                 "application/x-www-form-urlencoded" if form else "application/json"
             ),
             "Accept": "application/json",
-            "User-Agent": "ICOMzero/0.29.4",
+            "User-Agent": "ICOMzero/0.30.0",
         },
     )
     with urllib.request.urlopen(req, timeout=10) as response:
@@ -176,7 +177,18 @@ def report_text(value):
     return f"{value:+03d}" if isinstance(value, int) else str(value or "")
 
 
-def adif(qso):
+def adi_text(value):
+    """ADI uses ASCII; preserve Unicode in the payload, CSV and ADX instead."""
+    value = unicodedata.normalize("NFKD", str(value))
+    value = (
+        "".join(c for c in value if not unicodedata.combining(c))
+        .encode("ascii", "replace")
+        .decode("ascii")
+    )
+    return "".join(c if 32 <= ord(c) <= 126 or c in "\r\n" else "?" for c in value)
+
+
+def adif_fields(qso):
     start = time.gmtime(qso["start"])
     end = time.gmtime(qso["end"])
     fields = {
@@ -199,16 +211,29 @@ def adif(qso):
     if fields["MODE"] in ("FT4", "PSK31"):
         fields["SUBMODE"] = fields["MODE"]
         fields["MODE"] = "MFSK" if fields["MODE"] == "FT4" else "PSK"
+    return fields
+
+
+def adif(qso):
+    fields = adif_fields(qso)
     return (
-        "".join(f"<{k}:{len(str(v))}>{v}" for k, v in fields.items() if v != "")
+        "".join(
+            f"<{k}:{len(adi_text(v))}>{adi_text(v)}"
+            for k, v in fields.items()
+            if v != ""
+        )
         + "<EOR>"
     )
 
 
-class Logbook:
+from log_management import LogManagement
+
+
+class Logbook(LogManagement):
     def __init__(self):
         directory().mkdir(parents=True, exist_ok=True, mode=0o700)
         self.path = directory() / "qsos.sqlite3"
+        self.mutation_lock = threading.RLock()
         with self.db() as db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS qsos (id TEXT PRIMARY KEY, payload TEXT NOT NULL, adif TEXT NOT NULL)"
@@ -316,12 +341,12 @@ class Logbook:
 
     def export(self, path=None, format="adif"):
         """Export a consistent full-log snapshot; never include provider credentials."""
-        if format not in ("adif", "csv"):
-            raise ValueError("Choose ADIF or CSV")
+        if format not in ("adif", "adx", "csv"):
+            raise ValueError("Choose ADIF, ADX or CSV")
         if path is None:
             root = directory() / "exports"
             root.mkdir(parents=True, exist_ok=True, mode=0o700)
-            suffix = ".adi" if format == "adif" else ".csv"
+            suffix = {"adif": ".adi", "adx": ".adx", "csv": ".csv"}[format]
             path = root / (
                 "ICOMzero-"
                 + time.strftime("%Y%m%d-%H%M%S", time.gmtime())
@@ -344,11 +369,50 @@ class Logbook:
                     stream.write(
                         "ICOMzero log export\n<ADIF_VER:5>3.1.4<PROGRAMID:8>ICOMzero<EOH>\n"
                     )
-                    for number, _, record in rows:
+                    for number, payload, _ in rows:
+                        record = adif(json.loads(payload))
                         value = str(number)
                         stream.write(
                             f"<APP_ICOMZERO_NUMBER:{len(value)}>{value}" + record + "\n"
                         )
+                elif format == "adx":
+                    from xml.etree.ElementTree import Element, SubElement, tostring
+
+                    root = Element("ADX")
+                    header = SubElement(root, "HEADER")
+                    SubElement(header, "ADIF_VER").text = "3.1.4"
+                    SubElement(header, "PROGRAMID").text = "ICOMzero"
+                    records = SubElement(root, "RECORDS")
+                    for number, payload, _ in rows:
+                        record = SubElement(records, "RECORD")
+                        SubElement(
+                            record,
+                            "APP",
+                            {
+                                "PROGRAMID": "ICOMzero",
+                                "FIELDNAME": "NUMBER",
+                                "TYPE": "N",
+                            },
+                        ).text = str(number)
+                        for key, value in adif_fields(json.loads(payload)).items():
+                            if value == "":
+                                continue
+                            if key.startswith("APP_ICOMZERO_"):
+                                SubElement(
+                                    record,
+                                    "APP",
+                                    {
+                                        "PROGRAMID": "ICOMzero",
+                                        "FIELDNAME": key.removeprefix("APP_ICOMZERO_"),
+                                        "TYPE": "S",
+                                    },
+                                ).text = str(value)
+                                continue
+                            SubElement(
+                                record, key + "_INTL" if key == "COMMENT" else key
+                            ).text = str(value)
+                    stream.write('<?xml version="1.0" encoding="UTF-8"?>\n')
+                    stream.write(tostring(root, encoding="unicode"))
                 else:
                     from datetime import datetime, timezone
 
@@ -434,79 +498,99 @@ class Logbook:
                     continue
             retry_at = time.monotonic() + 60
             self.wake.clear()
-            with self.db() as db:
-                pending = db.execute(
-                    "SELECT d.id,d.service,q.adif,a.account FROM deliveries d JOIN qsos q ON q.id=d.id LEFT JOIN delivery_accounts a ON a.id=d.id AND a.service=d.service WHERE d.state=?",
-                    ("pending",),
-                ).fetchall()
+            try:
+                with self.db() as db:
+                    pending = db.execute(
+                        "SELECT d.id,d.service,q.adif,a.account FROM deliveries d JOIN qsos q ON q.id=d.id LEFT JOIN delivery_accounts a ON a.id=d.id AND a.service=d.service WHERE d.state=?",
+                        ("pending",),
+                    ).fetchall()
+            except (sqlite3.Error, OSError):
+                self.status = "Local log busy; uploads will retry"
+                continue
             for qso_id, service, record, bound_account in pending:
-                if self.closed.is_set():
-                    break
-                settings = load_settings()
-                if not settings.get(service + "_enabled"):
-                    continue
-                from ft8history import account_id
-
-                if bound_account and bound_account != account_id(service, settings):
-                    self.status = service.title() + " account changed; use Log sync"
-                    continue
-                try:
-                    if service == "wavelog":
-                        station = settings["wavelog_station"] or wavelog_station(
-                            settings
-                        )
-                        result = request(
-                            settings["wavelog_url"].rstrip("/") + "/api/qso",
-                            {
-                                "key": settings["wavelog_key"],
-                                "station_profile_id": station,
-                                "type": "adif",
-                                "string": record,
-                            },
-                        )
-                        if str(result.get("status", "")).lower() not in (
-                            "created",
-                            "success",
-                            "ok",
-                        ):
-                            raise ValueError("Wavelog rejected upload")
-                    else:
-                        result = request(
-                            "https://logbook.qrz.com/api",
-                            {
-                                "KEY": settings["qrz_key"],
-                                "ACTION": "INSERT",
-                                "ADIF": record,
-                            },
-                            True,
-                        )
-                        if result.get("RESULT") != "OK":
-                            reason = result.get("REASON", "").lower()
-                            if not (
-                                "duplicate" in reason or "already exists" in reason
-                            ):
-                                raise ValueError("QRZ rejected upload")
-                    with self.db() as db:
-                        db.execute(
-                            "UPDATE deliveries SET state=?,error=? WHERE id=? AND service=?",
-                            ("sent", "", qso_id, service),
-                        )
+                with self.mutation_lock:
+                    if self.closed.is_set():
+                        break
+                    try:
+                        with self.db() as db:
+                            current = db.execute(
+                                "SELECT q.payload FROM deliveries d JOIN qsos q ON q.id=d.id WHERE d.id=? AND d.service=? AND d.state='pending'",
+                                (qso_id, service),
+                            ).fetchone()
+                        if not current:
+                            continue  # Edited/deleted after the pending snapshot.
+                        record = adif(json.loads(current[0]))
+                    except (sqlite3.Error, OSError, ValueError, TypeError, KeyError):
+                        self.status = "Local log busy or invalid; uploads will retry"
+                        continue
+                    settings = load_settings()
+                    if not settings.get(service + "_enabled"):
+                        continue
                     from ft8history import account_id
 
-                    with self.db() as db:
-                        db.execute(
-                            "INSERT OR IGNORE INTO contact_sync_presence VALUES (?,?)",
-                            (account_id(service, settings), qso_id),
-                        )
-                    self.status = service.title() + " upload complete"
-                except Exception as error:
-                    # Never retain server bodies/URLs that may contain credentials.
-                    with self.db() as db:
-                        db.execute(
-                            "UPDATE deliveries SET error=? WHERE id=? AND service=?",
-                            (type(error).__name__, qso_id, service),
-                        )
-                    self.status = service.title() + " pending; retry in Logging"
+                    if bound_account and bound_account != account_id(service, settings):
+                        self.status = service.title() + " account changed; use Log sync"
+                        continue
+                    try:
+                        if service == "wavelog":
+                            station = settings["wavelog_station"] or wavelog_station(
+                                settings
+                            )
+                            result = request(
+                                settings["wavelog_url"].rstrip("/") + "/api/qso",
+                                {
+                                    "key": settings["wavelog_key"],
+                                    "station_profile_id": station,
+                                    "type": "adif",
+                                    "string": record,
+                                },
+                            )
+                            if str(result.get("status", "")).lower() not in (
+                                "created",
+                                "success",
+                                "ok",
+                            ):
+                                raise ValueError("Wavelog rejected upload")
+                        else:
+                            result = request(
+                                "https://logbook.qrz.com/api",
+                                {
+                                    "KEY": settings["qrz_key"],
+                                    "ACTION": "INSERT",
+                                    "ADIF": record,
+                                },
+                                True,
+                            )
+                            if result.get("RESULT") != "OK":
+                                reason = result.get("REASON", "").lower()
+                                if not (
+                                    "duplicate" in reason or "already exists" in reason
+                                ):
+                                    raise ValueError("QRZ rejected upload")
+                        with self.db() as db:
+                            db.execute(
+                                "UPDATE deliveries SET state=?,error=? WHERE id=? AND service=?",
+                                ("sent", "", qso_id, service),
+                            )
+                        from ft8history import account_id
+
+                        with self.db() as db:
+                            db.execute(
+                                "INSERT OR IGNORE INTO contact_sync_presence VALUES (?,?)",
+                                (account_id(service, settings), qso_id),
+                            )
+                        self.status = service.title() + " upload complete"
+                    except Exception as error:
+                        # Never retain server bodies/URLs that may contain credentials.
+                        try:
+                            with self.db() as db:
+                                db.execute(
+                                    "UPDATE deliveries SET error=? WHERE id=? AND service=?",
+                                    (type(error).__name__, qso_id, service),
+                                )
+                        except (sqlite3.Error, OSError):
+                            pass  # Leave the durable pending row for the next retry.
+                        self.status = service.title() + " pending; retry in Logging"
 
     def close(self):
         self.closed.set()

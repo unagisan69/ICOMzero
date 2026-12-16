@@ -172,7 +172,7 @@ class Contacts(unittest.TestCase):
         self.received(105, "K1ABC W1AW 73")
         self.assertEqual(len(self.completed), 1)
 
-    def test_caller_uses_rrr_and_waits_for_ack(self):
+    def test_caller_logs_only_after_successful_rr73_transmit(self):
         with patch("time.time", return_value=self.now):
             self.seq.cq(7074000)
         self.sent(100)
@@ -180,11 +180,11 @@ class Contacts(unittest.TestCase):
         self.assertTrue(self.seq.message.endswith("-12"))
         self.sent(102)
         self.received(103, "K1ABC W1AW R-08")
-        self.assertTrue(self.seq.message.endswith(" RRR"))
-        self.assertNotIn("RR73", self.seq.message)
+        self.assertTrue(self.seq.message.endswith(" RR73"))
         self.received(103, "K1ABC W1AW 73")
         self.assertFalse(self.completed)
         self.sent(104)
+        self.assertEqual(len(self.completed), 1)
         self.received(105, "K1ABC W1AW 73")
         self.assertEqual(len(self.completed), 1)
 

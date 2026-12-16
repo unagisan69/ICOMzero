@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.30.0 — 2026-12-16
+
+- Accept AM, RTTY and RTTY-R mode commands on Icom, alongside the existing modes.
+- Send RR73 after an R-report and record the contact after successful, confirmed TX completion without requiring a final 73. Failed/interrupted TX does not log. Keep late 73 acknowledgments and duplicate protection.
+- Keep the upload worker alive through locked/failed database reads, including failures while recording another upload error. Regenerate ADI from the current payload before sending.
+- Export ASCII-safe ADI and Unicode-preserving ADX; retain original notes in SQLite/CSV/ADX and regenerate legacy stored ADI during export.
+- Add local log editing/deletion and bounded, transactional ADIF file import on desktop and Cardputer. Preserve IDs/numbers on edit, refresh local worked history, keep remote logs unchanged and pause unsent edited uploads for review.
+- Subtract CRC-valid FT8/FT4 signals for one extra decoding pass; retain a bounded session-private callsign hash cache across helper processes, with expiry and collision/full-table guards.
+- Add push/PR regression workflows for native Linux AMD64/ARM64 and macOS, shareable diagnostics and a hardware tester checklist. Extract desktop log widgets/dialogs and shared colors into separate modules.
+- Remove the macOS Preview suffix from the window title.
+
 ## 0.29.4 — 2026-12-15
 
 - Support both Debian 12’s Paho MQTT 1.x and newer Paho 2.x callback APIs for live reception maps.

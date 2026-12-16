@@ -158,6 +158,9 @@ class LogScreens(SettingsScreens):
                                 "Search callsign",
                                 "Station & logging",
                                 "Export log",
+                                "Edit selected",
+                                "Delete selected",
+                                "Import ADIF file",
                                 "Back",
                             ],
                             f"{total:,} onboard contacts",
@@ -187,17 +190,36 @@ class LogScreens(SettingsScreens):
                         elif choice == 4:
                             kind = self.select(
                                 "Export complete log",
-                                ["ADIF (.adi)", "CSV (.csv)", "Back"],
+                                ["ADIF (.adi)", "CSV (.csv)", "Unicode ADX (.adx)", "Back"],
                             )
-                            if kind in (0, 1):
+                            if kind in (0, 1, 2):
                                 try:
                                     path, count = self.book.export(
-                                        format="adif" if kind == 0 else "csv"
+                                        format=("adif", "csv", "adx")[kind]
                                     )
                                     status = f"Exported {count} contacts"
                                     self.message("Log exported", str(path))
                                 except (OSError, ValueError) as error:
                                     self.message("Export failed", str(error))
+                        elif choice in (5, 6) and rows:
+                            qso = rows[selected - offset]
+                            if choice == 5:
+                                self.new_entry(editing=qso)
+                            elif self.select("Delete onboard contact", ["Delete " + qso["call"], "Cancel"], "Remote copies stay unchanged") == 0:
+                                try:
+                                    self.book.delete(qso["id"])
+                                    status = "Deleted locally"
+                                except Exception as exc:
+                                    self.message("Delete failed", type(exc).__name__)
+                        elif choice == 7:
+                            path = self.input("ADIF file path", "", limit=256)
+                            if path:
+                                try:
+                                    counts = self.book.import_adif(path)
+                                    status = f"Imported {counts[0]} · duplicates {counts[1]} · skipped {counts[2]}"
+                                    self.message("Import complete", status)
+                                except Exception as exc:
+                                    self.message("Import failed", type(exc).__name__)
                         painted = None
                     next_refresh = 0
         finally:
@@ -245,15 +267,15 @@ class LogScreens(SettingsScreens):
                 if pressed == 1 and key in (1, 15, 28):
                     return
 
-    def new_entry(self):
+    def new_entry(self, editing=None):
         settings = load_settings()
-        if not settings.get("callsign"):
+        if not settings.get("callsign") and not editing:
             self.message("Station identity", "Set your callsign in Station & logging")
             self.logging()
             settings = load_settings()
             if not settings.get("callsign"):
                 return False
-        now = datetime.now(timezone.utc)
+        now = datetime.fromtimestamp(editing["start"], timezone.utc) if editing else datetime.now(timezone.utc)
         form = dict(
             call="",
             grid="",
@@ -265,6 +287,11 @@ class LogScreens(SettingsScreens):
             received="",
             comment="",
         )
+        if editing:
+            form.update({key: editing.get(key, "") for key in ("call", "grid", "mode", "sent", "received", "comment")})
+            form["frequency"] = f"{editing['dial']/1e6:g}"
+            for key in ("sent", "received"):
+                form[key] = "" if form[key] is None else str(form[key])
         labels = [
             ("Call", "call"),
             ("Grid", "grid"),
@@ -283,7 +310,7 @@ class LogScreens(SettingsScreens):
                 "Cancel",
             ]
             selected = self.select(
-                "New contact",
+                "Edit onboard contact" if editing else "New contact",
                 items,
                 "Manual entry · no radio connection needed",
                 choice,
@@ -293,8 +320,12 @@ class LogScreens(SettingsScreens):
             choice = selected
             if selected == len(labels):
                 try:
-                    qso = manual_contact(form, load_settings())
-                    saved = self.book.add(qso)
+                    if editing:
+                        qso = self.book.edit(editing["id"], form)
+                        saved = True
+                    else:
+                        qso = manual_contact(form, load_settings())
+                        saved = self.book.add(qso)
                     self.message(
                         "Contact saved" if saved else "Already logged",
                         qso["call"] + " · " + qso["band"] + " · " + qso["mode"],

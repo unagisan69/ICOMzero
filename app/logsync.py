@@ -117,6 +117,10 @@ class ContactSync:
         return None
 
     def apply_page(self, service, settings, account, records, cursor):
+        with self.book.mutation_lock:
+            return self._apply_page(service, settings, account, records, cursor)
+
+    def _apply_page(self, service, settings, account, records, cursor):
         added = merged = skipped = 0
         contacts = []
         with self.book.db() as db:
