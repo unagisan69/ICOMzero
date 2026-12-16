@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.1 — unreleased
+
+- Prevent the observed Mac quit hang in PortAudio finalization by playing notification beeps through a separate, cancellable afplay process. Cancel and reap beep playback during orderly shutdown; keep radio/socket cleanup intact.
+
 ## 0.30.0 — 2026-12-16
 
 - Accept AM, RTTY and RTTY-R mode commands on Icom, alongside the existing modes.

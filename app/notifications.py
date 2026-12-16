@@ -40,6 +40,8 @@ class Sounds:
         self.thread.start()
 
     def play(self, kind):
+        if self.closed.is_set():
+            return
         if kind == "qso" and not load_settings().get("qso_beep", True):
             return
         try:
@@ -63,7 +65,7 @@ class Sounds:
                 if is_macos():
                     from macos_audio import play_tone
 
-                    play_tone(tone(kind))
+                    play_tone(tone(kind), stop=self.closed)
                     continue
                 subprocess.run(
                     [
@@ -92,4 +94,4 @@ class Sounds:
 
     def close(self):
         self.closed.set()
-        self.thread.join(timeout=0.3)
+        self.thread.join(timeout=2.7)
