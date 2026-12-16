@@ -7,6 +7,7 @@ permissions:
 jobs:
   build:
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: amd64
@@ -21,7 +22,7 @@ jobs:
           apt-get install -y build-essential git ca-certificates python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
       - uses: actions/checkout@v4
         with:
-          ref: ab248fa294a9726f3aba69bbb928194637626507
+          ref: 47c3b82a3edc8474b456c72ff02dc6034fd898a0
           persist-credentials: false
       - shell: bash
         run: |
