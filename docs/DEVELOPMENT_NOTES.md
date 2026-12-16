@@ -148,4 +148,5 @@ part of this source-sync operation.
   a reversible hotfix; backups are in /var/backups/icomzero-call-selected-0.29.4.
 - The Mac app was armed in Auto CQ, so the signed/verified 0.29.4 development
   bundle was staged in the private Application Support/ICOMzero/staged folder.
-  Installation awaits the user closing the active app. No RF was initiated.
+  After the operator stopped TX, 0.29.4 was installed in /Applications and
+  bundle/helper checks passed. No RF was initiated.
