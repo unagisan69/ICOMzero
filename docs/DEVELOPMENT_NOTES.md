@@ -165,3 +165,4 @@ part of this source-sync operation.
 - Mac title is simply `ICOMzero · VERSION`. Removing the title suffix does not change signing/notarization or platform support. Native Tk smoke validation used isolated disposable settings and no radio connection.
 
 - Release validation: 523 regressions passed locally and on native Linux AMD64/ARM64 and macOS CI. Native Tk log/edit/title/diagnostics smoke passed with disposable settings, without radio I/O.
+- Final Debian package verification caught an omitted explicit module list before publication/installation. `packaging/stage.sh` now installs `app/*.py` plus explicitly selected datasets. A Linux integration test runs the real staging script, compares every source module and imports the newly extracted screens/log backend from the staged tree. Mac bundling already discovers all Python modules and was unaffected.

@@ -10,6 +10,7 @@
 - Subtract CRC-valid FT8/FT4 signals for one extra decoding pass; retain a bounded session-private callsign hash cache across helper processes, with expiry and collision/full-table guards.
 - Add push/PR regression workflows for native Linux AMD64/ARM64 and macOS, shareable diagnostics and a hardware tester checklist. Extract desktop log widgets/dialogs and shared colors into separate modules.
 - Remove the macOS Preview suffix from the window title.
+- Stage all application Python modules in Debian packages so extracted screens/logging modules cannot be omitted; validate staged imports before publication.
 
 ## 0.29.4 — 2026-12-15
 
