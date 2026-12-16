@@ -1,0 +1,55 @@
+name: ICOMzero 0.29.4 packages
+on:
+  push:
+    branches: [build/icomzero-0.29.4]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:bookworm
+    steps:
+      - run: |
+          apt-get update
+          apt-get install -y build-essential git ca-certificates python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
+      - uses: actions/checkout@v4
+        with:
+          ref: ab248fa294a9726f3aba69bbb928194637626507
+          persist-credentials: false
+      - shell: bash
+        run: |
+          set -eu
+          test "$(dpkg --print-architecture)" = "${{ matrix.arch }}"
+          make check
+          make package-desktop
+          PYTHONPATH=app python3 -m unittest discover -s tests -v
+          if [ "$(dpkg --print-architecture)" = arm64 ]; then
+            git clone https://github.com/CardputerZero/AppBuilder.git /tmp/AppBuilder
+            git -C /tmp/AppBuilder checkout fe26c8870df71108e4c239cfa6fb0fae77bcca98
+            make package APPBUILDER=/tmp/AppBuilder
+          fi
+          for pkg in build/*.deb; do
+            test "$(dpkg-deb -f "$pkg" Version)" = 0.29.4
+            test "$(dpkg-deb -f "$pkg" Architecture)" = "$(dpkg --print-architecture)"
+            test "$(dpkg-deb -f "$pkg" Package)" = icomzero
+            dpkg-deb -f "$pkg" Depends
+            tmp=$(mktemp -d)
+            dpkg-deb -x "$pkg" "$tmp"
+            dir=$(dirname "$(find "$tmp" -name icomzero-ft8-decode)")
+            cmp app/propagation.py "$dir/propagation.py"
+            cmp app/ft8station.py "$dir/ft8station.py"
+            cmp app/icomzero "$dir/icomzero"
+            PYTHONPATH="$dir:tests" python3 -m unittest -v test_call_selected test_ft8_station.Waveforms.test_standard_messages_round_trip test_ft4.FT4Audio.test_standard_exchange_and_pota_waveforms_round_trip
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.arch }}
+          path: build/*.deb
+          if-no-files-found: error
