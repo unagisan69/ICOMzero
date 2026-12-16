@@ -406,17 +406,23 @@ class Reports:
 
                 self.status = "Connecting to live reports…"
                 factory = self.client_factory or mqtt.Client
-                client = factory(
-                    mqtt.CallbackAPIVersion.VERSION2,
-                    client_id="ICOMzero-"
+                client_id = (
+                    "ICOMzero-"
                     + identity[0].replace("/", ".")
                     + "-"
-                    + uuid.uuid4().hex[:8],
+                    + uuid.uuid4().hex[:8]
+                )
+                # Debian 12 ships Paho 1.x; newer desktops/Mac use 2.x.
+                api = getattr(mqtt, "CallbackAPIVersion", None)
+                client = (
+                    factory(api.VERSION2, client_id=client_id)
+                    if api is not None
+                    else factory(client_id=client_id)
                 )
                 client.connect_timeout = 8
                 client.tls_set()
 
-                def connected(c, _userdata, _flags, reason, _properties):
+                def connected(c, _userdata, _flags, reason, _properties=None):
                     nonlocal delay
                     if reason == 0:
                         delay = 5

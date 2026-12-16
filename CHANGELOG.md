@@ -2,6 +2,8 @@
 
 ## 0.29.4 — 2026-12-15
 
+- Support both Debian 12’s Paho MQTT 1.x and newer Paho 2.x callback APIs for live reception maps.
+
 - Add Call Selected to desktop FT8/FT4 and the Cardputer decode menu. Enter invokes the highlighted call: CQ responses send the operator’s callsign/grid on the opposite period and follow the selected audio offset; addressed exchanges retain sequence-aware continuation. Explicit manual calls/replies are no longer rejected by the previously-worked discovery filter. Clear the highlight and follow newest after invoking the action.
 
 ## 0.29.3 — development changes included in 0.29.4

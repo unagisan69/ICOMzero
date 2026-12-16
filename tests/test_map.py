@@ -214,6 +214,43 @@ class ReceptionMap(unittest.TestCase):
         client.disconnect.assert_called_once_with()
         self.assertEqual(len(reports.spots), 1)
 
+    def test_debian_paho_v1_callbacks_remain_supported(self):
+        from types import SimpleNamespace
+        import sys
+
+        emitted = threading.Event()
+        client = Mock()
+        reports = self.reports
+
+        def connect(*args, **kwargs):
+            client.on_connect(
+                client, None, {}, 0
+            )  # Paho 1.x has no properties argument
+
+        def loop(**kwargs):
+            client.on_message(
+                client, None, SimpleNamespace(payload=self.payload().encode())
+            )
+            reports.stop.set()
+            emitted.set()
+            return 0
+
+        client.connect.side_effect = connect
+        client.loop.side_effect = loop
+        factory = Mock(return_value=client)
+        legacy = SimpleNamespace(Client=factory, MQTT_ERR_SUCCESS=0)
+        import paho.mqtt
+
+        with patch.dict(sys.modules, {"paho.mqtt.client": legacy}), patch.object(
+            paho.mqtt, "client", legacy
+        ):
+            reports.configure("K1ABC", "FN42AB")
+            self.assertTrue(emitted.wait(2))
+            reports.close()
+        self.assertEqual(factory.call_args.args, ())
+        self.assertIn("client_id", factory.call_args.kwargs)
+        self.assertEqual(len(reports.spots), 1)
+
     def test_slow_log_read_cannot_block_map_or_digital_ui(self):
         state = MapState(self.reports, "K1ABC", "FN42AB")
         state.source = "QSOs"
