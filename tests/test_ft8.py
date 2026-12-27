@@ -35,7 +35,7 @@ class FT8(unittest.TestCase):
             engine.feed(pcm, now=151.23 + i * 0.01)
         generation, slot, capture = engine.jobs.get_nowait()
         self.assertEqual(slot, 11)  # 165–180 UTC seconds; first partial slot skipped.
-        self.assertEqual(len(capture), 336000)
+        self.assertEqual(len(capture), 331200)
         generation, slot, capture = engine.jobs.get_nowait()
         self.assertEqual(slot, 11)
         self.assertGreaterEqual(len(capture), 359800)

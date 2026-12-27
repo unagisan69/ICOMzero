@@ -804,6 +804,15 @@ class Station:
                                 "transport_gap_at",
                             )
                         },
+                        decoder={
+                            name: value
+                            for name in (
+                                "last_decoded_slot", "last_decode_seconds",
+                                "last_decode_passes", "deadline_skips",
+                                "decode_timeouts", "capture_dropped", "status",
+                            )
+                            if type(value := getattr(self.decoder, name, None)) in (int, float, str)
+                        },
                         logging_status=self.logbook.status,
                     )
                 except (OSError, AttributeError):
