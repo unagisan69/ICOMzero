@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased — decoder scheduling
+## Unreleased — startup Wi-Fi policy and decoder scheduling
+
+- Disable and verify Wi-Fi power saving before opening either Linux frontend. A root-owned, no-argument helper has narrowly scoped passwordless permission for this operation; persist the active NetworkManager Wi-Fi profile preference without reconnecting. Show a startup warning if permission/driver support prevents the change. macOS and wired-only systems are unchanged.
 
 - Run a fast single-pass decode on the reply-critical FT8/FT4 capture, then run two-pass cancellation on the full capture only within the time remaining before the next early capture. Preserve early decodes when background work times out or expires.
 - Bring early capture to 13.8 s for FT8 and 6.2 s for FT4, retaining complete nominal frames plus timing/receive-latency allowance. Keep the completed-decode, clock and RF transmit guards intact.

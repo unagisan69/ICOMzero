@@ -65,7 +65,7 @@ Maintainer: unagisan69
 Section: hamradio
 Priority: optional
 X-ICOMzero-Platform: desktop
-Depends: $NATIVE_DEPENDS, python3, python3-tk, python3-pil, python3-pil.imagetk, python3-numpy, python3-paho-mqtt, fonts-dejavu-core, alsa-utils, libasound2-plugins, pipewire-pulse | pulseaudio, libnotify-bin
+Depends: $NATIVE_DEPENDS, python3, python3-tk, python3-pil, python3-pil.imagetk, python3-numpy, python3-paho-mqtt, fonts-dejavu-core, iw, sudo, alsa-utils, libasound2-plugins, pipewire-pulse | pulseaudio, libnotify-bin
 Homepage: https://github.com/unagisan69/ICOMzero
 Description: Network radio, CW, FT8/FT4 and logbook for Linux desktops
  Native tabbed desktop interface using the direct radio protocols.

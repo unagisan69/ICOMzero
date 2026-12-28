@@ -26,6 +26,22 @@ class PackageContents(unittest.TestCase):
             }
             subprocess.run(["sh", "packaging/stage.sh"], cwd=root, env=env, check=True)
             installed = stage / "usr/lib/icomzero"
+            helper = stage / "usr/libexec/icomzero-wifi-power"
+            policy = stage / "etc/sudoers.d/icomzero-wifi-power"
+            self.assertEqual(
+                helper.read_bytes(), (root / "app/wifi_power.py").read_bytes()
+            )
+            self.assertEqual(helper.stat().st_mode & 0o777, 0o755)
+            self.assertEqual(policy.stat().st_mode & 0o777, 0o440)
+            self.assertIn('/usr/libexec/icomzero-wifi-power ""', policy.read_text())
+            self.assertEqual(
+                subprocess.run(
+                    [sys.executable, "-I", str(helper), "--unexpected"],
+                    capture_output=True,
+                    check=False,
+                ).returncode,
+                2,
+            )
             for source in (root / "app").glob("*.py"):
                 self.assertEqual(
                     (installed / source.name).read_bytes(),
