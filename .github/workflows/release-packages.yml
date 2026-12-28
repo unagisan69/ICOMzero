@@ -1,0 +1,32 @@
+name: Build Linux release packages
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: sudo apt-get update && sudo apt-get install -y build-essential dpkg-dev python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
+      - name: Test and build native desktop package
+        run: |
+          make check decoder
+          PYTHONPATH=app python3 -m unittest discover -s tests -v
+          make package-desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: build/icomzero-desktop_*.deb
+          if-no-files-found: error
