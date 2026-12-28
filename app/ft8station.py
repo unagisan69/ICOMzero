@@ -329,6 +329,26 @@ class Station:
                 self.sequence.stop("Recovery diagnostics failed; TX stopped")
                 self.recovery.cancel()
 
+    def recover_ptt_confirmation(self, job):
+        from telemetry_recovery import ptt_confirmation_lost
+
+        if not (
+            ptt_confirmation_lost(job)
+            and self.sequence.enabled
+            and self.clock_ok
+            and self.receiver.busy()
+            and not self.receiver.stop.is_set()
+            and not self.receiver.radio_state.get("tx_fault")
+        ):
+            return False
+        record_fault(self.receiver, job.error, job, event="ptt_confirmation_lost")
+        # Preserve the exchange but do not credit the failed frame or log it.
+        # Recovery forces RX and requires fresh RX/meters/readiness before a
+        # retry on a later normal transmit period. Never start audio late.
+        self.recovery.start(job.error)
+        self.tuning = False
+        return self.recovery.paused
+
     @property
     def automation_label(self):
         return {"pota": "POTA", "pota_cq": "CQ POTA"}.get(self.auto.mode, "AUTO")
@@ -670,6 +690,10 @@ class Station:
                     self.receiver.stop_tx()
                     self.sequence.stop("Contact/log error: " + type(error).__name__)
                 if job is not None and job.done.is_set():
+                    if self.recover_ptt_confirmation(job):
+                        job = pending = None
+                        prepared_at = time.monotonic()
+                        continue
                     try:
                         if self.auto.active:
                             self.auto.transmitted(pending, job.success, job.error)
@@ -803,6 +827,15 @@ class Station:
                                 "transport_gap_ms",
                                 "transport_gap_at",
                             )
+                        },
+                        decoder={
+                            name: value
+                            for name in (
+                                "last_decoded_slot", "last_decode_seconds",
+                                "last_decode_passes", "deadline_skips",
+                                "decode_timeouts", "capture_dropped", "status",
+                            )
+                            if type(value := getattr(self.decoder, name, None)) in (int, float, str)
                         },
                         logging_status=self.logbook.status,
                     )

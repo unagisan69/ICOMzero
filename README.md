@@ -300,3 +300,5 @@ Export ADI for ASCII-compatible interchange, CSV for spreadsheets, or ADX to pre
 FT8/FT4 decoding includes a bounded second pass after subtracting CRC-valid signals, with a session-private callsign hash cache across cycles. It improves some overlapping-signal cases; it does not guarantee recovery of every weak or co-channel station.
 
 See the [radio tester checklist](docs/RADIO_TESTING.md) for compatibility reports and **Copy diagnostics / Export diagnostics**. [Regression CI](https://github.com/unagisan69/ICOMzero/actions/workflows/tests.yml) runs on pushes and pull requests for Linux AMD64/ARM64 and macOS.
+
+On Linux, startup disables and verifies Wi-Fi power saving before the interface opens. The installed helper also saves the active NetworkManager Wi-Fi profile preference, without reconnecting or resetting the adapter. That preference remains disabled after exit. If permissions or driver support prevent verification, the app shows a warning. macOS and wired-only systems are unaffected.

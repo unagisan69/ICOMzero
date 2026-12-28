@@ -41,6 +41,7 @@ BG, CARD, WHITE, MUTED, GREEN = "#101a21", "#1d2d36", "#f0f6f6", "#9bb2bb", "#70
 TUNE_STEP = 1000
 SETUP_RECOVERY_SECONDS = 90
 SETUP_MAX_FAILURES = 16
+WIFI_POWER_WARNING = None
 WATERFALL_W, WATERFALL_H = 296, 70
 KEY_CARDPUTER_FN = 389
 KEY_FN, KEY_FN_D, KEY_FN_S = 0x1D0, 0x1E0, 0x1E3
@@ -1100,6 +1101,8 @@ def home(lcd, keyboard):
     display = Display(lcd)
     store = ProfileStore(CONFIG)
     settings = SettingsScreens(display,keyboard,keys_ready,text_character,store)
+    if WIFI_POWER_WARNING:
+        settings.message("Wi-Fi power saving", WIFI_POWER_WARNING)
     update = UpdateSession()
     if store.read().get("check_updates",True):
         update.check(startup=True)
@@ -2220,6 +2223,10 @@ def main():
         print(f"RX packets {rx.packets}, audio bytes queued {rx.written}, queue drops {rx.dropped}")
         return int(rx.busy() or not rx.written or rx.status != "Disconnected")
     else:
+        if not args.check_display:
+            from wifi_power import ensure_disabled
+            global WIFI_POWER_WARNING
+            WIFI_POWER_WARNING = ensure_disabled()
         def exit_on_signal(*_):
             # A second close signal must not interrupt RF/socket cleanup.
             signal.signal(signal.SIGTERM, signal.SIG_IGN)

@@ -25,7 +25,15 @@ def decoder_path():
     )
 
 
-def decode(pcm, executable=None, details=False, mode="FT8", hash_cache=None, passes=2):
+def decode(
+    pcm,
+    executable=None,
+    details=False,
+    mode="FT8",
+    hash_cache=None,
+    passes=2,
+    timeout=12,
+):
     spec = protocol(mode)
     if passes not in (1, 2):
         raise ValueError("Decoder passes must be 1 or 2")
@@ -39,7 +47,7 @@ def decode(pcm, executable=None, details=False, mode="FT8", hash_cache=None, pas
         input=pcm,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        timeout=12,
+        timeout=timeout,
         check=True,
     )
     messages = []
@@ -178,6 +186,10 @@ class Decoder:
         self.progress = 0
         self.last_result = ""
         self.last_decoded_slot = None
+        self.last_decode_seconds = 0.0
+        self.last_decode_passes = 0
+        self.deadline_skips = 0
+        self.decode_timeouts = 0
         self.lock = threading.Lock()
         self.jobs = queue.Queue(maxsize=1)
         self.capture_jobs = queue.Queue(maxsize=48)
@@ -333,16 +345,40 @@ class Decoder:
                 generation, slot, pcm = self.jobs.get(timeout=0.2)
             except queue.Empty:
                 continue
+            with self.lock:
+                if generation != self.generation or not self.active:
+                    continue
+            # The early capture is the reply-critical pass. Never put expensive
+            # cancellation in front of its transmit-boundary readiness result.
+            full_capture = len(pcm) >= round(self.protocol.period * 12000 - 100) * 2
+            passes, budget = 1, 12.0
+            if full_capture:
+                # Finish/kill background work before the following early capture
+                # is due, including FT4's shorter cycle. Preserve early results.
+                next_early = (
+                    slot + 1
+                ) * self.protocol.period + self.protocol.early_decode
+                budget = min(12.0, next_early - time.time() - 0.5)
+                if budget < 0.25:
+                    with self.lock:
+                        self.deadline_skips += 1
+                    continue
+                passes = 2
+            started = time.monotonic()
             try:
                 found = decode(
                     pcm,
                     details=True,
                     hash_cache=cache,
+                    passes=passes,
+                    timeout=budget,
                     **({"mode": "FT4"} if self.protocol.name == "FT4" else {}),
                 )
                 with self.lock:
                     if generation == self.generation and self.active:
                         self.last_decoded_slot = slot
+                        self.last_decode_seconds = time.monotonic() - started
+                        self.last_decode_passes = passes
                         existing = {
                             (message.slot, message.text) for message in self.messages
                         }
@@ -356,6 +392,8 @@ class Decoder:
             except (OSError, subprocess.SubprocessError, ValueError) as error:
                 with self.lock:
                     if generation == self.generation:
+                        if isinstance(error, subprocess.TimeoutExpired):
+                            self.decode_timeouts += 1
                         self.status = "Decoder error: " + type(error).__name__
 
     def record_tx(self, slot, hz, text):

@@ -457,6 +457,8 @@ class DesktopApp(DesktopLog):
         self.root.bind("<FocusOut>", lambda _: self.root.after_idle(self.check_focus))
         self.next_tick = self.root.after(80, self.tick)
         self.radio_canvas.focus_set()
+        if app.get("WIFI_POWER_WARNING"):
+            self.notify(app["WIFI_POWER_WARNING"])
         if self.store.read().get("check_updates", True):
             self.update.check(startup=True)
 
