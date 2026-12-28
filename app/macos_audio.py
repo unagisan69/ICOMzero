@@ -3,6 +3,10 @@
 from collections import deque
 from dataclasses import dataclass
 import threading
+import subprocess
+import tempfile
+import wave
+from pathlib import Path
 import time
 
 
@@ -196,7 +200,44 @@ class Microphone:
             stream.close()
 
 
-def play_tone(pcm, rate=48000):
-    # Only a short local notification; never connected to the radio TX path.
-    with _audio().RawOutputStream(samplerate=rate, channels=1, dtype="int16") as stream:
-        stream.write(pcm)
+def play_tone(pcm, rate=48000, stop=None):
+    """Play a local beep outside PortAudio; cancel/reap it before shutdown.
+
+    Core Audio can deadlock when a short-lived stream stops in a daemon thread
+    while sounddevice's atexit handler terminates PortAudio on the main thread.
+    afplay isolates that device lifecycle from the application process.
+    """
+    stop = stop if stop is not None else threading.Event()
+    if stop.is_set():
+        return
+    with tempfile.TemporaryDirectory(prefix="icomzero-tone-") as root:
+        path = Path(root) / "tone.wav"
+        with wave.open(str(path), "wb") as stream:
+            stream.setnchannels(1)
+            stream.setsampwidth(2)
+            stream.setframerate(rate)
+            stream.writeframes(pcm)
+        if stop.is_set():
+            return
+        process = subprocess.Popen(
+            ["/usr/bin/afplay", str(path)],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            deadline = time.monotonic() + 2
+            while process.poll() is None:
+                if stop.wait(0.02) or time.monotonic() >= deadline:
+                    break
+        finally:
+            if process.poll() is None:
+                try:
+                    process.terminate()
+                except ProcessLookupError:
+                    pass
+                try:
+                    process.wait(timeout=0.3)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=0.3)

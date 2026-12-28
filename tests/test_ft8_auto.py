@@ -209,6 +209,7 @@ class SoundTests(unittest.TestCase):
         import queue
 
         sounds = Sounds.__new__(Sounds)
+        sounds.closed = __import__("threading").Event()
         sounds.events = queue.Queue()
         with patch("notifications.load_settings", return_value={"qso_beep": False}):
             sounds.play("qso")

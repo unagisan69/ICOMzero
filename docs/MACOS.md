@@ -29,7 +29,7 @@ compatible Python/Tk build, not just changing the bundle's minimum-version text.
 - Holding P/Talk requests microphone access. Allow the app in macOS
   **Privacy & Security → Microphone** if prompted. The preview has microphone
   and local-network usage descriptions and an audio-input entitlement.
-- Receive playback and short notifications use Core Audio through `sounddevice`.
+- Receive playback uses Core Audio through `sounddevice`. Short local notification beeps use the macOS player in a cancellable child process so audio finalization cannot hold the application open.
   Actual playback was tested with silence and radio reception. Voice microphone
   permission failures are handled before PTT. Live voice/FT8/FT4 RF validation
   remains pending; offline encoder/decoder tests do not establish RF performance.

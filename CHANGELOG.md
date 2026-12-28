@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — PTT recovery, startup Wi-Fi policy and decoder scheduling
+## 0.30.1 — 2026-12-27
 
 - Recover missing PTT-on/off acknowledgements through the bounded receive-only control-link refresh instead of immediately ending automation. Require fresh confirmed RX, safe meters and TX readiness before retrying the preserved exchange on a later period; failed transmissions never log. Keep published failures immutable when delayed replies arrive.
 
@@ -9,6 +9,7 @@
 - Run a fast single-pass decode on the reply-critical FT8/FT4 capture, then run two-pass cancellation on the full capture only within the time remaining before the next early capture. Preserve early decodes when background work times out or expires.
 - Bring early capture to 13.8 s for FT8 and 6.2 s for FT4, retaining complete nominal frames plus timing/receive-latency allowance. Keep the completed-decode, clock and RF transmit guards intact.
 - Include decode pass durations, readiness slot, timeouts, deadline skips and capture drops in private Auto CQ status journals.
+- Prevent the observed Mac quit hang in PortAudio finalization by playing notification beeps through a separate, cancellable afplay process. Cancel and reap beep playback during orderly shutdown; keep radio/socket cleanup intact.
 
 ## 0.30.0 — 2026-12-16
 
