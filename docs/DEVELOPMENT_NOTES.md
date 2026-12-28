@@ -232,3 +232,10 @@ part of this source-sync operation.
 - Published GitHub v0.30.2 with Cardputer ARM64, Linux desktop ARM64/AMD64, Apple Silicon DMG and SHA256SUMS. Interim v0.30.1 is a prerelease, superseded by 0.30.2. Store PR #2036 passed validation and automatically merged; both global and China public catalogs advertise 0.30.2 with the exact Cardputer package checksum. The original HTTPS uploader completed; an attempted alternate API transport was unnecessary and created no additional PR.
 - Installed the complete 0.30.2 package on the closed Cardputer (replacing dpkg 0.30.0 plus hotfixes). Explicitly validated/migrated this operator's previously authorized Wi-Fi rule to `/usr/lib/icomzero/wifi-power`. Both visudo checks passed; ordinary unprivileged startup returned no warning, and a fresh sudo -k -n invocation disabled/verified wlan0 and saved its profile preference. Left the app closed and Auto CQ stopped; no RF was initiated. Live post-restart recovery still awaits operator observation.
 - The Mac and uConsole were not installed/restarted during this publication. Native desktop/Mac assets are available through the updater/releases. Future Cardputer release builds now fetch and execute the store's authoritative path policy before artifact upload.
+
+
+## CI notification cleanup (2026-12-27)
+
+- Main push + main-target PR triggers replace all-branch push + all-PR triggers; Markdown-only changes skip regression tests, and workflow dispatch remains available. This removes duplicate push/PR notifications and the full three-platform checks triggered by release notes alone.
+- Routine Mac tests use supported native Apple Silicon macos-15. The macos-26 pool remains selectable manually for supported-OS validation; the distributed Mac deployment target is unchanged. Do not claim macOS 15 test success alone validates the shipped macOS 26 bundle.
+- Add bounded job runtimes, transient APT download retries and avoid unrelated Homebrew auto-update/cleanup. Keep test failures strict and failure emails enabled; no personal notification settings or external store workflows are changed. See docs/CI.md for retained release validation and infrastructure limits.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — CI notification cleanup
+
+- Avoid duplicate branch/PR regression runs and skip Markdown-only changes. Use native Apple Silicon macOS 15 for routine tests, retaining explicit macOS 26 validation through workflow dispatch. Bound jobs and retry transient APT downloads; real test/package failures remain failures.
+
 ## 0.30.2 — 2026-12-27
 
 - Comply with Cardputer store install paths: place the optional Wi-Fi helper under `/usr/lib/icomzero` and ship its privilege rule as a documentation template. An administrator explicitly validates/installs that rule once; packages never install sudo policy automatically. Keep startup verification and visible failure warnings.

@@ -5,6 +5,7 @@ permissions:
   contents: read
 jobs:
   packages:
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -19,7 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Install build dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential dpkg-dev python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
+        run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y build-essential dpkg-dev python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
       - name: Test and build native desktop package
         run: |
           make check decoder

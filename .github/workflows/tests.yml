@@ -1,7 +1,19 @@
 name: Regression tests
 on:
+  # Feature branches run once through their PR, rather than on push AND PR.
   push:
+    branches: [main]
+    paths-ignore: ['**/*.md']
   pull_request:
+    branches: [main]
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+    inputs:
+      macos_runner:
+        description: macOS runner (26 for explicit supported-OS validation)
+        type: choice
+        options: [macos-15, macos-26]
+        default: macos-15
 permissions:
   contents: read
 concurrency:
@@ -9,6 +21,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   linux:
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -19,14 +32,20 @@ jobs:
         with:
           persist-credentials: false
       - name: Install native test dependencies
-        run: sudo apt-get update && sudo apt-get install -y build-essential python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
+        run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y build-essential python3-numpy python3-pil.imagetk python3-paho-mqtt python3-tk fonts-dejavu-core
       - name: Build and test without radio hardware
         run: |
           export PATH=/usr/bin:$PATH
           make check decoder
           PYTHONPATH=app python3 -m unittest discover -s tests -v
   macos:
-    runs-on: macos-26
+    # Both labels are native Apple Silicon. Reserve the capacity-constrained
+    # macOS 26 pool for explicit validation, without ignoring its failures.
+    runs-on: ${{ inputs.macos_runner || 'macos-15' }}
+    timeout-minutes: 20
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
     steps:
       - uses: actions/checkout@v4
         with:
