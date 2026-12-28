@@ -30,6 +30,15 @@ jobs:
         run: |
           git clone --depth 1 https://github.com/CardputerZero/AppBuilder.git /tmp/icomzero-appbuilder
           make package APPBUILDER=/tmp/icomzero-appbuilder
+          curl --fail --show-error --location https://raw.githubusercontent.com/CardputerZero/packages/main/.github/scripts/install_path_policy.py --output /tmp/icomzero-install-path-policy.py
+          python3 - <<'PYVALIDATE'
+          import glob, runpy
+          policy = runpy.run_path('/tmp/icomzero-install-path-policy.py')
+          for package in glob.glob('build/icomzero_[0-9]*_arm64.deb'):
+              rejected = policy['rejected_paths'](package, 'icomzero')
+              if rejected:
+                  raise SystemExit(f'Store install path rejection: {rejected}')
+          PYVALIDATE
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
