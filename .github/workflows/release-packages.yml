@@ -25,8 +25,13 @@ jobs:
           make check decoder
           PYTHONPATH=app python3 -m unittest discover -s tests -v
           make package-desktop
+      - name: Build Cardputer package
+        if: matrix.arch == 'arm64'
+        run: |
+          git clone --depth 1 https://github.com/CardputerZero/AppBuilder.git /tmp/icomzero-appbuilder
+          make package APPBUILDER=/tmp/icomzero-appbuilder
       - uses: actions/upload-artifact@v4
         with:
           name: linux-${{ matrix.arch }}
-          path: build/icomzero-desktop_*.deb
+          path: build/*.deb
           if-no-files-found: error
