@@ -1,2 +1,2 @@
 # Fixed root-owned helper, no arguments; only disables Wi-Fi power saving.
-ALL ALL=(root) NOPASSWD: /usr/libexec/icomzero-wifi-power ""
+ALL ALL=(root) NOPASSWD: /usr/lib/icomzero/wifi-power ""

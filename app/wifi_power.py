@@ -9,7 +9,7 @@ import subprocess
 import sys
 import uuid
 
-HELPER = Path("/usr/libexec/icomzero-wifi-power")
+HELPER = Path("/usr/lib/icomzero/wifi-power")
 NET = Path("/sys/class/net")
 WARNING = "Wi-Fi power saving could not be disabled. Check system permissions and Wi-Fi driver support."
 

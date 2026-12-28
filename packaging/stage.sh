@@ -23,6 +23,6 @@ if [ "$INSTALL_PREFIX" != /usr ]; then
     ln -s "$APP_INSTALL_DIR/icomzero" "$STAGE/usr/bin/icomzero"
 fi
 
-# Narrow headless-safe privilege for live Wi-Fi power-save control at startup.
-install -D -m 755 app/wifi_power.py "$STAGE/usr/libexec/icomzero-wifi-power"
-install -D -m 440 packaging/linux/icomzero-wifi-power.sudoers "$STAGE/etc/sudoers.d/icomzero-wifi-power"
+# Optional administrator-approved Wi-Fi helper. No privilege rule is installed.
+install -D -m 755 app/wifi_power.py "$STAGE/usr/lib/icomzero/wifi-power"
+install -D -m 644 packaging/linux/icomzero-wifi-power.sudoers "$STAGE/usr/share/doc/icomzero/icomzero-wifi-power.sudoers"

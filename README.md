@@ -71,7 +71,7 @@ Desktop testing on Kubuntu with KDE Plasma included HiDPI scaling, internal micr
 
 ### On macOS (Apple Silicon preview)
 
-Download the [macOS 0.30.1 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.30.1),
+Download the [macOS 0.30.2 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.30.2),
 open it and drag **ICOMzero.app** to Applications. Requires **Apple Silicon and
 macOS 26 or later**. The preview includes native audio, Mac keyboard shortcuts,
 Liquid Glass/tinted icons, and the shared Radio, CW, FT8, FT4, Map, Log and Settings views.
@@ -87,7 +87,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.30.1-1_arm64.deb
+sudo apt install ./icomzero_0.30.2-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)
@@ -302,3 +302,20 @@ FT8/FT4 decoding includes a bounded second pass after subtracting CRC-valid sign
 See the [radio tester checklist](docs/RADIO_TESTING.md) for compatibility reports and **Copy diagnostics / Export diagnostics**. [Regression CI](https://github.com/unagisan69/ICOMzero/actions/workflows/tests.yml) runs on pushes and pull requests for Linux AMD64/ARM64 and macOS.
 
 On Linux, startup disables and verifies Wi-Fi power saving before the interface opens. The installed helper also saves the active NetworkManager Wi-Fi profile preference, without reconnecting or resetting the adapter. That preference remains disabled after exit. If permissions or driver support prevent verification, the app shows a warning. macOS and wired-only systems are unaffected.
+
+
+### Linux Wi-Fi startup setup
+
+To allow automatic Wi-Fi power-save disabling, an administrator must enable the
+fixed, root-owned helper once after installing ICOMzero 0.30.2 or later:
+
+```sh
+sudo visudo -cf /usr/share/doc/icomzero/icomzero-wifi-power.sudoers
+sudo install -o root -g root -m 440 /usr/share/doc/icomzero/icomzero-wifi-power.sudoers /etc/sudoers.d/icomzero-wifi-power
+sudo -k -n -- /usr/lib/icomzero/wifi-power
+```
+
+This authorizes only the no-argument Wi-Fi helper; it does not authorize arbitrary
+commands. The package does not install this sudo rule automatically. Without this
+setup, the app still opens and displays a warning if power saving cannot be disabled.
+macOS and wired-only computers do not need this setup.

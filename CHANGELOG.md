@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.2 — 2026-12-27
+
+- Comply with Cardputer store install paths: place the optional Wi-Fi helper under `/usr/lib/icomzero` and ship its privilege rule as a documentation template. An administrator explicitly validates/installs that rule once; packages never install sudo policy automatically. Keep startup verification and visible failure warnings.
+
 ## 0.30.1 — 2026-12-27
 
 - Recover missing PTT-on/off acknowledgements through the bounded receive-only control-link refresh instead of immediately ending automation. Require fresh confirmed RX, safe meters and TX readiness before retrying the preserved exchange on a later period; failed transmissions never log. Keep published failures immutable when delayed replies arrive.

@@ -135,7 +135,7 @@ class WifiPolicy(unittest.TestCase):
             wifi_power.run_helper()
         self.assertEqual(
             run.call_args.args[0],
-            ["/usr/bin/sudo", "-n", "--", "/usr/libexec/icomzero-wifi-power"],
+            ["/usr/bin/sudo", "-n", "--", "/usr/lib/icomzero/wifi-power"],
         )
         self.assertEqual(run.call_args.kwargs["stdin"], subprocess.DEVNULL)
         self.assertLessEqual(run.call_args.kwargs["timeout"], 8)
