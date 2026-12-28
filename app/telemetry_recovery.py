@@ -10,6 +10,16 @@ def telemetry_fault(reason):
     )
 
 
+def ptt_confirmation_lost(job):
+    """Only acknowledgement failures qualify; an interrupted frame is not logged."""
+    return (
+        job is not None
+        and job.done.is_set()
+        and job.success is False
+        and job.error in ("PTT not confirmed", "PTT-off not confirmed")
+    )
+
+
 class Recovery:
     def __init__(self, receiver, sequence, emit=lambda *_args, **_kwargs: None):
         self.rx, self.sequence, self.emit = receiver, sequence, emit

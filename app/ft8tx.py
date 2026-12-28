@@ -90,9 +90,12 @@ class Pacer:
         if self.finishing:
             finished, success, error, since = self.finishing
             if self.off_confirmed():
-                finished.success = success
-                finished.error = error
-                finished.done.set()
+                if not finished.done.is_set():
+                    finished.success = success
+                    finished.error = error
+                    finished.done.set()
+                # A late RX reply completes cleanup, but must not turn an
+                # already published failure into a successful/loggable frame.
                 self.finishing = None
                 self.off_until = 0
             else:
@@ -172,6 +175,7 @@ class Pacer:
             self.ptt(False)
         if self.finishing:
             job, _, _, _ = self.finishing
-            job.error = reason
-            job.done.set()
+            if not job.done.is_set():
+                job.error = reason
+                job.done.set()
             self.finishing = None

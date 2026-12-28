@@ -194,3 +194,11 @@ part of this source-sync operation.
 - Startup support can be copied onto the running Cardputer without restarting its active Auto CQ session; current Wi-Fi power saving was already disabled. A non-root helper check after installation verifies headless/passwordless startup works independently of sudo credential caching. Never deliberately re-enable power saving during an armed session just to test the transition.
 
 - Installed the helper, narrow sudoers entry, wifi_power.py and startup entrypoint on zero.local without restarting the app. Both staged and installed sudoers syntax checks passed. `sudo -k -n -- /usr/libexec/icomzero-wifi-power` succeeded without a cached credential and returned disabled/profile_saved wlan0 with no failures. Eight policy tests passed on the device; the normal non-root ensure_disabled call returned no warning. Originals are under `/var/backups/icomzero-wifi-startup-20261227`.
+
+
+## Cardputer PTT acknowledgement recovery (2026-12-27)
+
+- Passive diagnostics captured a PTT-off failure with control/CAT/audio UDP packets only ~0.2 seconds old while CI-V replies and PTT readback were ~4.4–4.7 seconds old. Wi-Fi power saving was already disabled. This distinguishes an unresponsive CI-V/control bridge from complete network silence; packet freshness alone cannot establish RX.
+- Route completed PTT-on/off acknowledgement failures through existing bounded receive-only Recovery when automation/sequence and clock are healthy, the receiver is connected and no RF fault is present. Preserve partner/stage/parity/queue, remove pending frame credit, and require post-refresh RX/tuner/meter/readiness checks before the next normal slot. Existing 30-second / three-refresh / repeated-recovery limits remain. Never assume PTT off, transmit late, clear actual RF trips or log a failed terminal frame.
+- A delayed RX reply or Pacer.close must not mutate a failure already published through Job.done into success or replace its error. Late acknowledgement only completes cleanup.
+- Validation: 526 shared/platform regressions (one GNU-staging test skipped on Mac) plus 16 Mac tests passed. Five targeted regressions passed against staged source on the Cardputer without RF. This is staged source, not a released package; installation/restart and live operator verification are separate.

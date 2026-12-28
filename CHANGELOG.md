@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased — startup Wi-Fi policy and decoder scheduling
+## Unreleased — PTT recovery, startup Wi-Fi policy and decoder scheduling
+
+- Recover missing PTT-on/off acknowledgements through the bounded receive-only control-link refresh instead of immediately ending automation. Require fresh confirmed RX, safe meters and TX readiness before retrying the preserved exchange on a later period; failed transmissions never log. Keep published failures immutable when delayed replies arrive.
 
 - Disable and verify Wi-Fi power saving before opening either Linux frontend. A root-owned, no-argument helper has narrowly scoped passwordless permission for this operation; persist the active NetworkManager Wi-Fi profile preference without reconnecting. Show a startup warning if permission/driver support prevents the change. macOS and wired-only systems are unchanged.
 
