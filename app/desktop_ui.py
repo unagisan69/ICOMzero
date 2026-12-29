@@ -18,6 +18,7 @@ from desktop_session import Sessions
 from desktop_waterfall import SPAN, offset_at
 from desktop_notifications import DesktopAlerts
 from ft8log import (
+    WORKED_WINDOWS, worked_window, set_worked_window,
     Logbook,
     load_settings,
     save_settings,
@@ -1462,6 +1463,7 @@ class DesktopApp(DesktopLog):
     def save_digital(self, notify=True):
         settings = load_settings()
         settings.update({key: var.get() for key, var in self.digital_vars.items()})
+        set_worked_window(settings, self.worked_window.get())
         validate_digital(settings)
         save_settings(settings)
         if notify:
@@ -1591,8 +1593,15 @@ class DesktopApp(DesktopLog):
         self.label(display_options, "Decode visibility", style="Muted.TLabel").pack(
             anchor="w", pady=(0, 12)
         )
+        self.label(display_options, "Hide worked stations on this band and mode").pack(anchor="w")
+        self.worked_window = tk.StringVar(value=worked_window(settings))
+        window = ttk.Combobox(
+            display_options, state="readonly", textvariable=self.worked_window,
+            values=WORKED_WINDOWS, width=18,
+        )
+        window.pack(anchor="w", pady=(5, 8))
+        window.bind("<<ComboboxSelected>>", lambda _: self.safe(lambda: self.save_digital(False)))
         for key, label in (
-            ("hide_worked", "Hide previous contacts on this band/mode"),
             ("show_all_decodes", "Show all decodes"),
             ("auto_indefinite", "Auto CQ indefinitely"),
         ):

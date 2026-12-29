@@ -92,6 +92,7 @@ class LogManagement:
                 groups["local:" + qso["own_call"].upper()].append(
                     {
                         "CALL": qso["call"],
+                        "_timestamp": qso.get("end") or qso.get("start"),
                         "BAND": qso["band"],
                         "MODE": qso.get("mode", "FT8"),
                     }

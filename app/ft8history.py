@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from contextlib import closing, contextmanager
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -14,7 +15,36 @@ import time
 from ft8log import directory, request, wavelog_station
 
 PAGE_SIZE = 250
-KEEP_FIELDS = {"CALL", "BAND", "MODE", "SUBMODE", "APP_QRZLOG_LOGID"}
+HISTORY_FIELDS = [
+    "CALL",
+    "BAND",
+    "MODE",
+    "SUBMODE",
+    "QSO_DATE",
+    "TIME_ON",
+    "QSO_DATE_OFF",
+    "TIME_OFF",
+]
+KEEP_FIELDS = set(HISTORY_FIELDS) | {"APP_QRZLOG_LOGID"}
+DAY = 86400
+
+
+def contact_time(record):
+    """Use the end of the exchange when supplied, otherwise its UTC start."""
+    if "_timestamp" in record:
+        value = record["_timestamp"]
+        return value if type(value) in (float, int) and value > 0 else 0
+    fields = {str(k).upper(): str(v or "").strip() for k, v in record.items()}
+    for date, clock in (("QSO_DATE_OFF", "TIME_OFF"), ("QSO_DATE", "TIME_ON")):
+        stamp = fields.get(date, "") + fields.get(clock, "")
+        if len(fields.get(date, "")) != 8 or len(stamp) not in (12, 14):
+            continue
+        try:
+            dt = datetime.strptime(stamp.ljust(14, "0"), "%Y%m%d%H%M%S")
+            return dt.replace(tzinfo=timezone.utc).timestamp()
+        except (ValueError, OverflowError, OSError):
+            pass
+    return 0
 
 
 class SyncError(ValueError):
@@ -93,7 +123,7 @@ class WorkedHistory:
         self.pause = pause
         self.status = "Worked history ready"
         self.revision = 0
-        self.cache = defaultdict(set)
+        self.cache = defaultdict(dict)
         self.memo_key = self.memo_calls = None
         with self.db() as db:
             db.execute(
@@ -102,15 +132,20 @@ class WorkedHistory:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS sync_state (account TEXT PRIMARY KEY, cursor INTEGER NOT NULL, synced_at REAL)"
             )
-            # Earlier imports retained only FT8. Re-read provider history on
-            # the next explicit sync so old FT4 records are not skipped.
-            if db.execute("PRAGMA user_version").fetchone()[0] < 1:
+            # Older indexes have no QSO dates. Preserve their all-time entries
+            # and collect timestamps on the next explicit provider sync.
+            if "last_qso" not in {
+                row[1] for row in db.execute("PRAGMA table_info(worked)")
+            }:
+                db.execute(
+                    "ALTER TABLE worked ADD COLUMN last_qso REAL NOT NULL DEFAULT 0"
+                )
                 db.execute("UPDATE sync_state SET cursor=0, synced_at=NULL")
-                db.execute("PRAGMA user_version=1")
-            for account, call, band in db.execute(
-                "SELECT account,call,band FROM worked"
+                db.execute("PRAGMA user_version=2")
+            for account, call, band, stamp in db.execute(
+                "SELECT account,call,band,last_qso FROM worked"
             ):
-                self.cache[account, band].add(call)
+                self.cache[account, band][call] = stamp
         os.chmod(self.path, 0o600)
         self.thread = threading.Thread(target=self.work, daemon=True)
         if start:
@@ -128,7 +163,11 @@ class WorkedHistory:
     def apply(self, account, records, cursor=None, complete=False):
         records = list(records)
         rows = [
-            (account if mode == "FT8" else account + "|FT4", *item)
+            (
+                account if mode == "FT8" else account + "|FT4",
+                *item,
+                contact_time(record),
+            )
             for mode in ("FT8", "FT4")
             for record in records
             if (item := worked_record(record, mode))
@@ -136,7 +175,9 @@ class WorkedHistory:
         with self.lock:
             with self.db() as db:
                 db.executemany(
-                    "INSERT OR IGNORE INTO worked VALUES (?,?,?)",
+                    "INSERT INTO worked(account,call,band,last_qso) VALUES (?,?,?,?) "
+                    "ON CONFLICT(account,call,band) DO UPDATE SET last_qso=excluded.last_qso "
+                    "WHERE excluded.last_qso > worked.last_qso",
                     rows,
                 )
                 if cursor is not None:
@@ -145,10 +186,10 @@ class WorkedHistory:
                         (account, cursor, time.time() if complete else None),
                     )
             changed = False
-            for row_account, call, band in rows:
+            for row_account, call, band, stamp in rows:
                 bucket = self.cache[row_account, band]
-                if call not in bucket:
-                    bucket.add(call)
+                if call not in bucket or bucket[call] < stamp:
+                    bucket[call] = stamp
                     changed = True
             if changed:
                 self.revision += 1
@@ -159,6 +200,7 @@ class WorkedHistory:
             [
                 {
                     "CALL": qso["call"],
+                    "_timestamp": qso.get("end") or qso.get("start"),
                     "BAND": qso["band"],
                     "MODE": qso.get("mode", "FT8"),
                 }
@@ -183,6 +225,7 @@ class WorkedHistory:
                 grouped["local:" + qso["own_call"].upper()].append(
                     {
                         "CALL": qso["call"],
+                        "_timestamp": qso.get("end") or qso.get("start"),
                         "BAND": qso["band"],
                         "MODE": qso.get("mode", "FT8"),
                     }
@@ -204,8 +247,18 @@ class WorkedHistory:
             )
         )
         with self.lock:
-            key = self.revision, band, signature, settings.get("digital_mode", "FT8")
-            if key != self.memo_key:
+            recent = settings.get("worked_24h", False)
+            key = (
+                self.revision,
+                band,
+                signature,
+                settings.get("digital_mode", "FT8"),
+                recent,
+            )
+            now = time.time()
+            if key != self.memo_key or (
+                recent and not self.memo_at <= now < self.memo_until
+            ):
                 accounts = ["local:" + settings.get("callsign", "").upper()]
                 accounts += [
                     account_id(service, settings)
@@ -214,9 +267,20 @@ class WorkedHistory:
                 ]
                 if settings.get("digital_mode", "FT8") == "FT4":
                     accounts = [account + "|FT4" for account in accounts]
-                self.memo_calls = frozenset().union(
-                    *(self.cache.get((account, band), ()) for account in accounts)
-                )
+                buckets = [self.cache.get((account, band), {}) for account in accounts]
+                if recent:
+                    self.memo_at, self.memo_until = now, float("inf")
+                    calls = set()
+                    for bucket in buckets:
+                        for call, stamp in bucket.items():
+                            if stamp > now:
+                                self.memo_until = min(self.memo_until, stamp)
+                            elif stamp and now - stamp < DAY:
+                                calls.add(call)
+                                self.memo_until = min(self.memo_until, stamp + DAY)
+                    self.memo_calls = frozenset(calls)
+                else:
+                    self.memo_calls = frozenset().union(*buckets)
                 self.memo_key = key
             return self.memo_calls
 
@@ -261,7 +325,7 @@ class WorkedHistory:
                         "fetchfromid": cursor,
                         "limit": PAGE_SIZE,
                         "output_format": "json",
-                        "fields": ["CALL", "BAND", "MODE", "SUBMODE"],
+                        "fields": HISTORY_FIELDS,
                     },
                 )
                 if str(result.get("status", "")).lower() in (

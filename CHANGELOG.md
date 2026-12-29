@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.4 — 2026-12-29
+
+- Add a rolling 24-hour worked-station filter for the current FT8 or FT4 band and mode. Preserve the previous Off and All time options. Refresh old provider history with Sync Log to include timestamps.
+
 ## 0.30.3 — 2026-12-28
 
 - Add the FT8 and FT4 receive waterfall to macOS and Linux desktops. Click to set the session TX audio frequency or choose Auto Hz. Keep the chosen frequency across Auto CQ, replies and late acknowledgments. The marker locks during queued and active transmissions. Cardputer keeps its existing layout.

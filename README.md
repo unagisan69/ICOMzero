@@ -75,7 +75,7 @@ Desktop testing on Kubuntu with KDE Plasma included HiDPI scaling, internal micr
 
 ### On macOS (Apple Silicon preview)
 
-Download the [macOS 0.30.3 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.30.3),
+Download the [macOS 0.30.4 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.30.4),
 open it and drag **ICOMzero.app** to Applications. Requires **Apple Silicon and
 macOS 26 or later**. The preview includes native audio, Mac keyboard shortcuts,
 Liquid Glass/tinted icons, and the shared Radio, CW, FT8, FT4, Map, Log and Settings views.
@@ -91,7 +91,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.30.3-1_arm64.deb
+sudo apt install ./icomzero_0.30.4-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)
@@ -205,9 +205,17 @@ Automation starts only when you explicitly select it. Stop Transmit, exit, relev
 - Independent **Wavelog and QRZ** uploads, with pending-upload retries and connection tests.
 - **Record QSO** for a manually reviewed contact when a terminal acknowledgment was missed.
 - **Sync Log** imports worked history from either service.
-- **Hide previous contacts** filters FT8 contacts on the **current band only**. Completed exchanges stay visible until they age out of the decode history. Auto CQ still answers or queues previously worked stations addressing you.
+- Choose the worked-station window in digital settings.
 - Offline country/territory estimates and **USA-XX state labels** from registered callsign data. These describe callsign entities or registered addresses, not live portable locations.
 - A green saved-QSO notification and optional QSO beep; a separate beep signals Auto CQ ending without responses.
+
+### Worked-station filter
+
+In **Settings → FT8 / FT4**, choose **Last 24 hours** under **Hide worked stations on this band and mode**. On Cardputer, open digital Settings and press Enter on **Hide worked band/mode** to cycle through **Off**, **Last 24 hours** and **All time**. Existing preferences carry over.
+
+The rolling window matches the transmitting callsign, band and mode. A 20 m FT8 contact leaves that station visible on 40 m FT8 and 20 m FT4. Calls reappear 24 hours after the latest logged QSO, including across midnight. Direct calls to you, local TX and retained exchanges stay visible. Auto CQ skips filtered CQ targets while still answering direct callers.
+
+Local logs are indexed automatically. Use **Sync Log** once to refresh older Wavelog or QRZ history with timestamps. Undated entries count only for **All time**.
 
 QRZ API access may require a subscription. A local save notification does not mean that remote uploads have finished.
 
