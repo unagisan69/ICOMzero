@@ -433,6 +433,23 @@ class QueueAndHunt(unittest.TestCase):
         self.assertFalse(self.auto.queue)
         self.assertTrue(any(e == "queue_expired" for e, _ in self.events))
 
+    def test_fixed_marker_through_fallback_reply_and_resume(self):
+        self.seq.settings["tx_hz"] = "1925"
+        self.seq.hz = 1925
+        self.send(100)
+        self.cq(101, "W1AW", 5)
+        self.send(102)
+        self.cq(103, "W1AW", 5)
+        self.send(104)
+        self.assertTrue(self.auto.hunt_waiting)
+        self.assertEqual(self.seq.hz, 1925)
+        self.receive(105, "K1ABC W1AW -10")
+        self.assertEqual(self.seq.hz, 1925)
+        for slot in (106, 108, 110, 112, 114):
+            self.send(slot)
+            self.assertEqual(self.seq.hz, 1925)
+        self.assertEqual(self.seq.stage, "cq")
+
     def test_fallback_reply_promotes_to_normal_exchange_four_attempt_limit(self):
         self.send(100)
         self.cq(101, "W1AW", 5)

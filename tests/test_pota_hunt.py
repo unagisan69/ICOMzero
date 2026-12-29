@@ -389,8 +389,11 @@ class LateHuntAcknowledgments(unittest.TestCase):
             self.seq.start,
             self.auto.contact_count,
         )
+        self.seq.settings["tx_hz"] = "1790"
+        self.seq.hz = 1790
         self.rx(111, "K1ABC W1AW RR73")
         self.assertTrue(self.seq.prepare_ack())
+        self.assertEqual(self.seq.hz, 1790)
         self.assertEqual(self.tx(112)[2], "W1AW K1ABC 73")
         self.assertEqual(len(self.saved), 1)
         self.assertEqual(self.saved[0]["call"], "W1AW")

@@ -8,6 +8,7 @@ from cw import Decoder as CWDecoder
 from ft8 import BANDS, Decoder as FT8Decoder, History
 from digital import protocol
 from ft8station import Station
+from desktop_waterfall import AudioSpectrum
 from ft8log import load_settings
 from models import DEFAULT_PROFILE
 from shutdown import stop_receiver
@@ -22,6 +23,7 @@ class Sessions:
         self.make_cw = cw or CWDecoder
         self.make_decoder = decoder or FT8Decoder
         self.make_station = station or Station
+        self.audio_spectrum = None
         self.rx = self.cw = self.decoder = self.station = None
         self.mode = None
         self.desired_view = None
@@ -102,7 +104,8 @@ class Sessions:
                 self.decoder = self.make_decoder(
                     rate=rate, **({"mode": "FT4"} if self.digital_mode == "FT4" else {})
                 )
-                rx.audio_observer = self.decoder.feed
+                self.audio_spectrum = AudioSpectrum(rate, self.decoder.feed)
+                rx.audio_observer = self.audio_spectrum.feed
                 rx.play_audio = False
                 rx.tx_enabled = True
                 self.station = self.make_station(rx, self.decoder, self.book)
@@ -165,6 +168,7 @@ class Sessions:
             if self.station:
                 cleanup.callback(self.station.close)
         self.rx = self.cw = self.decoder = self.station = None
+        self.audio_spectrum = None
         self.mode = None
 
     def tick(self):
@@ -349,7 +353,10 @@ class Sessions:
             not self.configured or self.band_required
         ):
             raise ValueError("Choose a " + self.digital_mode + " band first")
-        self.station.action(action, message, dial=self.dial or 7074000)
+        result = self.station.action(action, message, dial=self.dial or 7074000)
+        if result is False:
+            raise ValueError(self.station.status)
+        return result
 
     def stop_tx(self):
         if self.station:

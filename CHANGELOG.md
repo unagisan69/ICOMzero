@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased — CI notification cleanup
+## 0.30.3 — 2026-12-28
+
+- Add the FT8 and FT4 receive waterfall to macOS and Linux desktops. Click to set the session TX audio frequency or choose Auto Hz. Keep the chosen frequency across Auto CQ, replies and late acknowledgments. The marker locks during queued and active transmissions. Cardputer keeps its existing layout.
+- Keep a highlighted decode until the station accepts Call Selected or Reply. Display the next message and frequency on acceptance or the reason a call could not start.
 
 - Avoid duplicate branch/PR regression runs and skip Markdown-only changes. Use native Apple Silicon macOS 15 for routine tests, retaining explicit macOS 26 validation through workflow dispatch. Bound jobs and retry transient APT downloads; real test/package failures remain failures.
 

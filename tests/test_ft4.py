@@ -175,8 +175,11 @@ class FT4Sequence(unittest.TestCase):
         self.auto.prepare()
         self.rx(209, "CQ POTA W2XYZ FN32")
         self.tx(210)
+        self.seq.settings["tx_hz"] = "1790"
+        self.seq.hz = 1790
         self.rx(211, "K1ABC W1AW RR73")
         self.assertTrue(self.seq.prepare_ack())
+        self.assertEqual(self.seq.hz, 1790)
         self.assertEqual(self.tx(212)[2], "W1AW K1ABC 73")
         self.assertEqual(self.saved[0]["call"], "W1AW")
         self.assertEqual(self.saved[0]["mode"], "FT4")

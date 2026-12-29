@@ -421,7 +421,11 @@ class Sequencer:
                 continue
             self.ack_resume = self.__dict__.copy()
             if context is not None:
+                # A late acknowledgment belongs to the old contact, but
+                # uses the operator's current TX offset.
+                offset = self.settings.get("tx_hz", "Auto")
                 self.__dict__.update(context)
+                self.settings = dict(self.settings, tx_hz=offset)
                 self.final_seen = True
                 self.reportless_ack = (
                     self.received is None and self.allow_unprompted_report

@@ -12,7 +12,7 @@ import threading
 import time
 from radio import FT8_RATE
 from digital import protocol, Protocol
-from ft8qso import Sequencer, waveform, finalize_contact
+from ft8qso import Sequencer, waveform, finalize_contact, call_fields, tx_frequency
 from ft8log import load_settings, directory
 from ft8auto import AutoCQ, SessionLog
 from notifications import Sounds
@@ -252,6 +252,9 @@ class Station:
         )
         self.logbook = logbook
         self.commands = queue.Queue()
+        self.selection_result = None
+        self.offset_override = None
+        self.tx_job = None
         self.closed = threading.Event()
         self.version = 0
         self.status = "Receive only"
@@ -397,13 +400,50 @@ class Station:
             self.auto.record("qso_saved", qso=dict(qso), newly_saved=added is not False)
         return added
 
+    @property
+    def offset_locked(self):
+        state = self.receiver.radio_state
+        return bool(
+            self.closed.is_set() or self.tuning or self.recovering
+            or state.get("ptt") or state.get("ptt_pending")
+            or state.get("tuner") == 2 or state.get("tx_fault")
+            or (self.tx_job is not None and not self.tx_job.done.is_set())
+        )
+
+    def select_offset(self, value):
+        """Session only. Never interrupt or arm a transmission to move the marker."""
+        if value != "Auto" and (type(value) is not int or not 200 <= value <= 2800):
+            raise ValueError("TX audio must be 200–2800 Hz")
+        if self.offset_locked:
+            return False
+        self.commands.put((self.version, "desktop_offset", value, self.receiver.frequency))
+        return True
+
+    def apply_offset(self, value):
+        seq = self.sequence
+        self.offset_override = str(value)
+        seq.settings["tx_hz"] = self.offset_override
+        partner = self.current_partner
+        source = None
+        if value == "Auto" and partner:
+            source = next(
+                (m for m in reversed(self.decoder.snapshot()[0])
+                 if not m.local_tx and call_fields(m)[0] == partner and 200 <= m.hz <= 2800),
+                None,
+            )
+        seq.hz = tx_frequency(seq.settings, source)
+        if seq.ack_resume is not None:
+            resume = seq.ack_resume
+            resume["settings"]["tx_hz"] = self.offset_override
+            resume["hz"] = seq.hz
+
     def action(self, action, value=None, dial=7074000):
         if (
             action in ("cq", "reply", "call_selected", "auto_cq", "auto_cq_pota", "pota_hunt")
             and self.tuning
         ):
             self.status = "Wait for automatic tuning"
-            return
+            return False
         self.version += 1
         self.recovery.cancel()
         self.receiver.stop_tx()
@@ -418,6 +458,8 @@ class Station:
             self.status = "Transmit stopped"
         elif action in ("cq", "reply", "call_selected", "auto_cq", "auto_cq_pota", "pota_hunt"):
             self.active = True
+        if action in ("reply", "call_selected"):
+            return self.version
 
     def run(self):
         version = 0
@@ -472,6 +514,11 @@ class Station:
             try:
                 while True:
                     current, action, value, dial = self.commands.get_nowait()
+                    if action == "desktop_offset":
+                        # Preserve FIFO order with a CQ clicked immediately afterwards.
+                        if job is None and not self.offset_locked and dial == self.receiver.frequency:
+                            self.apply_offset(value)
+                        continue
                     if current != self.version:
                         continue
                     version = current
@@ -531,6 +578,8 @@ class Station:
                         **load_settings(),
                         "digital_mode": self.protocol.name,
                     }
+                    if self.offset_override is not None:
+                        self.sequence.settings["tx_hz"] = self.offset_override
                     if action in ("auto_cq", "auto_cq_pota", "pota_hunt"):
                         self.journal = SessionLog()
                         self.auto.start(
@@ -554,11 +603,15 @@ class Station:
                         "ft8_power", int(self.sequence.settings["tx_power_w"])
                     )
                     self.receiver.command("ft8_prepare")
+                    if action in ("reply", "call_selected"):
+                        self.selection_result = (current, True, self.sequence.message)
                     prepared_at = time.monotonic()
                     setup_confirmed = False
             except queue.Empty:
                 pass
             except (ValueError, OSError) as error:
+                if action in ("reply", "call_selected"):
+                    self.selection_result = (current, False, str(error))
                 self.sequence.stop(str(error))
                 self.status = str(error)
             if version != self.version:
@@ -780,7 +833,7 @@ class Station:
                             )
                             if version != self.version or self.closed.is_set():
                                 continue
-                            job = self.receiver.queue_tx(
+                            job = self.tx_job = self.receiver.queue_tx(
                                 cache[key],
                                 pending[3] * self.protocol.period
                                 + self.protocol.tx_offset,

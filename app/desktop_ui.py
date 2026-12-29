@@ -15,6 +15,7 @@ from PIL import Image
 from contacts import MODES, manual_contact
 from countries import activation_cq, country, message_country, short_country
 from desktop_session import Sessions
+from desktop_waterfall import SPAN, offset_at
 from desktop_notifications import DesktopAlerts
 from ft8log import (
     Logbook,
@@ -187,6 +188,7 @@ class DesktopApp(DesktopLog):
         self.zoom = 1
         self.spectrum = Spectrum()
         self.scope_photo = None
+        self.pending_selection = None
         self.decode_rows = {}
         self.log_rows = {}
         self.log_offset = 0
@@ -1182,12 +1184,27 @@ class DesktopApp(DesktopLog):
             style="Muted.TLabel",
         )
         self.ft8_info.pack(fill="x", pady=(0, 8))
+        self.digital_strip = ttk.Frame(frame)
+        self.strip_key = None
+        side = ttk.Frame(self.digital_strip)
+        side.pack(side="right", padx=(8, 0))
+        self.tx_audio_label = self.label(side, "TX 1500 Hz", anchor="center")
+        self.tx_audio_label.pack(fill="x")
+        self.auto_offset = self.button(side, "Auto Hz", lambda: self.choose_offset("Auto"))
+        self.auto_offset.pack(fill="x", pady=(3, 0))
+        self.audio_plot = tk.Canvas(
+            self.digital_strip, height=68, width=100, highlightthickness=0,
+            background="#080f20", cursor="crosshair",
+        )
+        self.audio_plot.pack(side="left", fill="both", expand=True)
+        self.audio_plot.bind("<Button-1>", self.choose_offset)
         self.decode_tree = self.table(
             frame,
             ("utc", "hz", "message", "snr", "country"),
             ("UTC", "Audio Hz", "Message", "dB", "Country / state"),
             (85, 85, 510, 55, 170),
         )
+        self.decode_tree.configure(height=3)
         self.decode_tree.tag_configure(
             "own", background="#e6cc73", foreground="#132b43"
         )
@@ -1240,6 +1257,62 @@ class DesktopApp(DesktopLog):
             )
         return tree
 
+    def choose_offset(self, event):
+        s = self.sessions
+        if not s.station or s.switching or not s.ready or s.station.offset_locked:
+            return
+        value = "Auto" if event == "Auto" else offset_at(event.x, self.audio_plot.winfo_width())
+        if value is None:
+            self.notify("Select TX audio between 200 and 2800 Hz")
+            return
+        s.station.select_offset(value)
+
+    def refresh_waterfall(self):
+        from PIL import ImageTk
+
+        s = self.sessions
+        source, station = s.audio_spectrum, s.station
+        if s.switching or source is None or station is None:
+            return
+        if not self.digital_strip.winfo_manager():
+            self.digital_strip.pack(fill="x", pady=(0, 4), before=self.decode_tree.master)
+        canvas = self.audio_plot
+        width, height = canvas.winfo_width(), canvas.winfo_height()
+        if width < 40:
+            return
+        key = (source, s.revision, s.dial, width, height)
+        if key != self.strip_key:
+            self.strip_key = key
+            self.digital_spectrum = Spectrum()
+            self.strip_photo = None
+            source.blocks.clear()
+            canvas.delete("all")
+            self.strip_image = canvas.create_image(0, 0, anchor="nw")
+            for hz in range(500, SPAN, 500):
+                x = round(hz * (width - 1) / SPAN)
+                canvas.create_line(x, height - 18, x, height - 14, fill=TEXT)
+                canvas.create_text(x, height - 1, text=str(hz), anchor="s",
+                                   fill=TEXT, font="TkSmallCaptionFont")
+            self.strip_marker = canvas.create_line(0, 0, 0, height, fill=RED, width=2)
+        locked = station.offset_locked or not s.ready
+        canvas.configure(cursor="arrow" if locked else "crosshair")
+        auto = str(station.sequence.settings.get("tx_hz", "Auto")).lower() == "auto"
+        self.auto_offset.configure(
+            state="disabled" if locked else "normal",
+            style="ActiveMode.TButton" if auto else "TButton",
+        )
+        hz = station.sequence.hz
+        self.tx_audio_label.configure(text=f"TX {hz} Hz")
+        x = round(hz * (width - 1) / SPAN)
+        canvas.coords(self.strip_marker, x, 0, x, height)
+        state = s.rx.radio_state
+        if not s.ready or station.tuning or state.get("ptt") or state.get("ptt_pending"):
+            source.blocks.clear()
+            return
+        if self.digital_spectrum.update(source.scope(), None, width, height - 16, 1):
+            self.strip_photo = ImageTk.PhotoImage(self.digital_spectrum.image)
+            canvas.itemconfigure(self.strip_image, image=self.strip_photo)
+
     def change_ft8_band(self):
         hz = next(
             hz for name, hz in self.sessions.bands() if name == self.ft8_band.get()
@@ -1262,9 +1335,32 @@ class DesktopApp(DesktopLog):
         ):
             self.sessions.stop_tx()
             return
-        self.sessions.action(action, message)
-        if action in ("reply", "call_selected"):
+        version = self.sessions.action(action, message)
+        if message is not None:
+            if type(version) is int:
+                self.pending_selection = (self.sessions.station, version, message.key)
+                self.notify("Checking radio and clock for " + message.text)
+            else:
+                self.follow_decodes()
+
+    def check_selection(self):
+        if not self.pending_selection:
+            return
+        station, version, key = self.pending_selection
+        if self.sessions.station is not station or station.version != version:
+            self.pending_selection = None
+            return
+        result = station.selection_result
+        if not result or result[0] != version:
+            return
+        self.pending_selection = None
+        if not result[1]:
+            self.notify(result[2], error=True)
+            return
+        selected = self.selected_decode()
+        if selected and selected.key == key:
             self.follow_decodes()
+        self.notify(f"Next TX · {result[2]} · {station.sequence.hz} Hz")
 
     def follow_decodes(self):
         self.decode_tree.selection_remove(*self.decode_tree.selection())
@@ -2137,6 +2233,7 @@ class DesktopApp(DesktopLog):
                 return
             s = self.sessions
             s.tick()
+            self.check_selection()
             if time.monotonic() - self.map_ingest_at >= 1:
                 self.map_ingest_at = time.monotonic()
                 if self.map_reports.worker and s.mode == "ft8" and s.decoder:
@@ -2191,6 +2288,13 @@ class DesktopApp(DesktopLog):
             else:
                 label = "No radio session · " + self.store.active()["name"]
             self.session_label.configure(text=label)
+            if s.mode == "ft8" and self.current() in ("ft8", "ft4"):
+                self.refresh_waterfall()
+            elif s.mode != "ft8" and self.strip_key is not None:
+                self.digital_strip.pack_forget()
+                self.strip_key = None
+                self.audio_plot.delete("all")
+                self.strip_photo = None
             self.radio_connect.configure(
                 text="Disconnect" if s.mode == "radio" else "Connect Radio",
                 state="disabled" if s.switching else "normal",
