@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.30.5 — 2026-12-29
+
+- On macOS and Linux, FT8 and FT4 now have a shorter waterfall, separate RX and TX markers, searchable band activity and hover tips. New decodes scroll into view without changing your manual selection.
+- Selected Station follows the live exchange and shows grid, distance and bearing when available. Call CQ and Auto CQ sit side by side. Use Stop Auto CQ to end automatic calling.
+- Use the ••• menu for POTA Hunt, Auto CQ POTA, Record selected QSO and Clear warning.
+
 ## 0.30.4 — 2026-12-29
 
 - Add a rolling 24-hour worked-station filter for the current FT8 or FT4 band and mode. Preserve the previous Off and All time options. Refresh old provider history with Sync Log to include timestamps.

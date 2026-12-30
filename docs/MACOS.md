@@ -2,7 +2,7 @@
 
 The macOS port is part of the main ICOMzero repository. It reuses the desktop
 interface and radio/CW/FT8/FT4/map/log engines. The current build is the
-[0.30.4 Apple Silicon preview](https://github.com/unagisan69/ICOMzero/releases/tag/v0.30.4).
+[0.30.5 Apple Silicon preview](https://github.com/unagisan69/ICOMzero/releases/tag/v0.30.5).
 It is distributed through GitHub, not the Mac App Store.
 
 ## Run the preview
@@ -12,14 +12,14 @@ the Python/Tk framework used on the test Mac. Intel and earlier macOS versions
 have not been packaged or validated. A wider deployment target requires a
 compatible Python/Tk build, not just changing the bundle's minimum-version text.
 
-- Download `ICOMzero_0.30.4_macos_arm64.dmg` and `SHA256SUMS` from the release.
+- Download `ICOMzero_0.30.5_macos_arm64.dmg` and `SHA256SUMS` from the release.
   Run `shasum -a 256 --ignore-missing -c SHA256SUMS` in the download folder to verify the DMG.
   Open the DMG, drag **ICOMzero.app** to Applications, and launch that installed copy.
 - The public preview is **ad-hoc signed, not Developer ID signed or notarized**.
   Gatekeeper may block it on another Mac; any decision to allow it belongs to
   the user in macOS Privacy & Security. Xcode/build tools are not bundled or
   required to run the app. Intel Macs are not supported by this preview.
-- Use the existing Radio, CW, FT8, FT4, Map, Log and Settings sidebar. The window
+- Use the existing Radio, CW, FT8, FT4, Map, Log and Settings navigation bar. The window
   opens maximized with native fonts. Command or Control + 1–7 changes tabs;
   Command-Q quits, Command-Return toggles fullscreen. **Command-period** and
   Stop TX provide an emergency stop; existing Control shortcuts also remain.

@@ -59,15 +59,17 @@ awk -v file="$package" '$2 == file || $2 == "*" file' SHA256SUMS | sha256sum --c
     sudo apt install "./$package"
 ```
 
-Open **ICOMzero** from the desktop menu or run `icomzero --desktop`. The window opens maximized and can be resized. The sidebar gives you access to Radio, CW, FT8, FT4, Map, Log and Settings.
+Open **ICOMzero** from the desktop menu or run `icomzero --desktop`. The window opens maximized and can be resized. The top navigation bar gives you access to Radio, CW, FT8, FT4, Map, Log and Settings.
 
 - In Radio, click the waterfall to tune, or use **←/→** to tune and **Ctrl+↑/↓** to zoom.
 - Select an internal or USB microphone in **Settings → Audio**. In Radio, hold **P** or **Talk** for voice PTT. **Ctrl+Space** stops transmission from any tab.
 - Use **Ctrl+1–7** to switch tabs, **Ctrl+Enter** for fullscreen and **Ctrl+Q** to quit. You can browse the log and settings while reception continues.
 
-On macOS and Linux desktops, the **FT8** and **FT4** waterfall shows receive audio from 0 to 3000 Hz. Click between 200 and 2800 Hz to set the red TX marker for this session. The marker stays fixed through replies, Auto CQ and late acknowledgments. The dial stays put. **Auto Hz** returns to 1500 Hz for CQ and follows the caller when answering. The waterfall stays visible while transmitting and the marker locks when TX is queued. Reconnecting restores the saved TX audio setting.
+On macOS and Linux desktops, the **FT8** and **FT4** waterfall shows receive audio from 0 to 3000 Hz. Click between 200 and 2800 Hz to set the amber TX marker for this session. The marker stays fixed through replies, Auto CQ and late acknowledgments. The dial stays put. **Auto** returns to 1500 Hz for CQ and follows the caller when answering. The waterfall stays visible while transmitting and the marker locks when TX is queued. Reconnecting restores the saved TX audio setting.
 
-Select a recent CQ and press **Call Selected** or Enter. The app shows the outgoing message and audio offset after the station accepts the call. If the call is rejected, the reason appears and the decode stays selected.
+Select a recent CQ and press **Call** next to the displayed callsign or press Enter. The app shows the outgoing message and audio offset after the station accepts the call. If the call is rejected, the reason appears and the decode stays selected.
+
+On macOS and Linux, use **Find** to search band activity and **Worked** to hide previous contacts on this band and mode. New decodes scroll into view. **Selected Station** follows the active exchange. The **Call** button names the station selected for a manual call. **Auto CQ** changes to **Stop Auto CQ** while active. The **•••** menu includes Record selected QSO and Clear warning. It also includes POTA Hunt and Auto CQ POTA.
 
 Desktop testing on Kubuntu with KDE Plasma included HiDPI scaling, internal microphone capture and live receive audio from an IC-7300MK2. Profiles and logs use the same format as on Cardputer Zero.
 
@@ -75,7 +77,7 @@ Desktop testing on Kubuntu with KDE Plasma included HiDPI scaling, internal micr
 
 ### On macOS (Apple Silicon preview)
 
-Download the [macOS 0.30.4 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.30.4),
+Download the [macOS 0.30.5 DMG](https://github.com/unagisan69/ICOMzero/releases/tag/v0.30.5),
 open it and drag **ICOMzero.app** to Applications. Requires **Apple Silicon and
 macOS 26 or later**. The preview includes native audio, Mac keyboard shortcuts,
 Liquid Glass/tinted icons, and the shared Radio, CW, FT8, FT4, Map, Log and Settings views.
@@ -91,7 +93,7 @@ Use **Settings → Check for updates** for the latest stable GitHub release. The
 For manual installation, download the ARM64 package from [GitHub Releases](https://github.com/unagisan69/ICOMzero/releases/latest). Close ICOMzero before installing:
 
 ```sh
-sudo apt install ./icomzero_0.30.4-1_arm64.deb
+sudo apt install ./icomzero_0.30.5-1_arm64.deb
 ```
 
 After an update, fully close and reopen the app to load the new version. [Update details →](docs/USER_GUIDE.md#app-settings-and-updates)
@@ -154,7 +156,7 @@ Measured RF output can differ from the power setting. Network-polled SWR/ALC pro
 - **Heard me** plots PSK Reporter reports for your callsign, with SNR, distance and report age.
 - **I heard** includes local FT8/FT4 decodes and reports received by your callsign. **QSOs** shows recent onboard contacts with known grids.
 - Filter by band, mode and 15 minutes to 24 hours. Select stations with the keyboard or, on Linux desktops, click map markers.
-- **Linux desktop and uConsole:** open the Map sidebar tab. **Cardputer:** choose Map in the launcher, or **M / Tab → Map** inside FT8/FT4. Digital reception and automation continue while viewing Map. On Cardputer, Tab/Esc returns to decodes and Space stops digital TX; the desktop app keeps Ctrl+Space / Stop TX available.
+- **Linux desktop and uConsole:** open the Map tab. **Cardputer:** choose Map in the launcher, or **M / Tab → Map** inside FT8/FT4. Digital reception and automation continue while viewing Map. On Cardputer, Tab/Esc returns to decodes and Space stops digital TX; the desktop app keeps Ctrl+Space / Stop TX available.
 - Offline world background and cached spots; internet is needed for live reports. Locations are approximate grid centers and reports show observed reception, not complete coverage. No map API key is needed and ICOMzero does not upload spots.
 
 [Map controls and data sources →](docs/USER_GUIDE.md#reception-map)
@@ -193,7 +195,7 @@ Newest QSO is **#1**, with a **Country** column from the offline callsign databa
 
 **Digital preferences:** use the FT8 / FT4 settings tab on the Linux desktop or Settings in the Cardputer digital menu. Toggle worked-contact visibility, all decodes, and indefinite Auto CQ; choose CQ rounds, targets and attempt limits. Visibility applies immediately; automation preferences apply at its next start.
 
-Choose **FT4** on the Cardputer main menu, or choose the separate **FT4** sidebar tab on the Linux desktop. Both protocols offer the same manual CQ/reply, Auto CQ, Auto CQ POTA, POTA Hunt and caller-queue controls. FT4 uses 7.5-second UTC periods and its own band frequencies; logged and hidden worked stations are separated by mode. POTA Hunt keeps monitoring immediately after a successful QSO.
+Choose **FT4** on the Cardputer main menu, or choose the separate **FT4** tab on the Linux desktop. Both protocols offer the same manual CQ/reply, Auto CQ, Auto CQ POTA, POTA Hunt and caller-queue controls. FT4 uses 7.5-second UTC periods and its own band frequencies; logged and hidden worked stations are separated by mode. POTA Hunt keeps monitoring immediately after a successful QSO.
 
 Automation starts only when you explicitly select it. Stop Transmit, exit, relevant setting/band changes and faults stop it; a fault does not automatically restart a session.
 

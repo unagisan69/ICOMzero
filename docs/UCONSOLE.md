@@ -4,7 +4,7 @@
 
 ICOMzero's native desktop frontend supports **64-bit Debian/Ubuntu on ARM64 or AMD64**, including ClockworkPi uConsole, alongside the original Cardputer Zero build. The desktop frontend shares the same radio protocols, CW decoder, FT8 engine, logbook and settings. The native desktop frontend uses crisp system fonts, resizable tables and a full-width spectrum/waterfall. It does not require the Cardputer LCD or keypad devices.
 
-Seven persistent icon tabs in the left sidebar—**Radio, CW, FT8, FT4, Map, Log and Settings**—replace the compact launcher. Map, Log and Settings leave the active radio/digital session running. Map shows live PSK Reporter reception paths, local decodes or recent QSOs with band/mode/time filters. Use **↑/↓** on the map to select stations, **B** for the next map band filter, **V** to change map source, or Tab through the filter controls. Map filters never change radio tuning. The global **Stop TX** button and **Ctrl+Space** remain available. Switching Radio/CW ↔ FT8/FT4 or switching digital protocols hands off the radio connection. Closing the application stops RF work and logs out of the radio.
+Seven persistent icon tabs across the top—**Radio, CW, FT8, FT4, Map, Log and Settings**—replace the compact launcher. Map, Log and Settings leave the active radio/digital session running. Map shows live PSK Reporter reception paths, local decodes or recent QSOs with band/mode/time filters. Use **↑/↓** on the map to select stations, **B** for the next map band filter, **V** to change map source, or Tab through the filter controls. Map filters never change radio tuning. The global **Stop TX** button and **Ctrl+Space** remain available. Switching Radio/CW ↔ FT8/FT4 or switching digital protocols hands off the radio connection. Closing the application stops RF work and logs out of the radio.
 
 The port is **keyboard-first**. Trackball clicks and the on-screen navigation buttons are optional. The desktop window works through X11/XWayland; the tested device runs Debian 13, labwc/Wayland and a 1280×720 screen.
 
@@ -155,6 +155,6 @@ The desktop build targets ARM64 and AMD64 Linux; systems other than the uConsole
 
 **Auto CQ POTA** in FT8 repeatedly calls `CQ POTA` and handles inbound callers and queued replies without hunting other CQs. Stop it with Stop TX. POTA Hunt now acknowledges direct RR73/RRR exchanges with 73 and logs after successful TX, leaving undecoded received reports blank.
 
-Use the separate **FT4** sidebar tab to choose FT4. Switching stops TX and rebuilds the digital session. All existing CQ, Auto CQ, Auto CQ POTA, POTA Hunt and logging actions use the selected protocol. POTA Hunt stays armed and immediately resumes monitoring after a successful QSO.
+Use the separate **FT4** tab to choose FT4. Switching stops TX and rebuilds the digital session. All existing CQ, Auto CQ, Auto CQ POTA, POTA Hunt and logging actions use the selected protocol. POTA Hunt stays armed and immediately resumes monitoring after a successful QSO.
 
 Chrony clock checks permit bounded holdover through delayed NTP updates while the conservative error estimate remains within 250 ms. The reference age limit is at least 15 minutes and at most one hour for slow update intervals; unsynchronized/invalid sources, excessive uncertainty and clock jumps still stop TX. A real clock stop requires operator restart.
